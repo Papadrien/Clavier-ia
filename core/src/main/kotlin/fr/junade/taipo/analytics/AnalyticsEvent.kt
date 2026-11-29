@@ -34,7 +34,10 @@ object AnalyticsEvents {
     /** Écran du pass premium ouvert ; `source` : d'où (home, about, theme, prompts, clipboard_pin). */
     const val PREMIUM_PAYWALL_SHOWN = "premium_paywall_shown"
 
-    /** Pass premium acheté (achat confirmé par Google Play) ; `source` : comme [PREMIUM_PAYWALL_SHOWN]. */
+    /**
+     * Pass premium acheté (achat confirmé par Google Play) ; `source` : comme [PREMIUM_PAYWALL_SHOWN] ; `currency`, `price`,
+     * `price_cents` : montant payé, dans la devise affichée (voir [PurchaseAmount]).
+     */
     const val PREMIUM_PURCHASED = "premium_purchased"
 
     /** Types d'action IA de la propriété `type`. */
