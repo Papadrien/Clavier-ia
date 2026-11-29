@@ -656,3 +656,14 @@ touche), il fait reculer le suédois, le finnois et le norvégien.
 
 Phrases justes et cas de contexte inchangés. Références régénérées : fr, en, es, de, pt (l'anglais et l'espagnol avaient aussi
 des gains antérieurs non enregistrés).
+
+## Habitudes plafonnées et inversion avec accent (29/11/2026)
+
+Signalé : « quo » corrigé en « que » au lieu de « qui », « en peice » en « en place » au lieu de « en pièce ». Le contexte appris
+(1e5 par unité de ln) et l'usage (1e3) écrasaient la plausibilité au clavier, et, depuis le score unique (point 2), même la
+distance : avec 800 « que » tapés, « quo » -> « que » (o et e éloignés) gagnait avec une marge de 960. Désormais (`CandidateScore`),
+une paire acceptée garde son poids ; le contexte vaut 9 à 10,5 et l'usage 5 à 7, en tout moins que l'écart entre une touche voisine
+et une touche éloignée (20). Une inversion avec un accent oublié (« peice » / « pièce ») reçoit le bonus d'inversion.
+
+Banc (sans habitudes) : seul `accentfaute` bouge, fr 56,7 -> 57,0 (courants) et 68,5 -> 69,4 (variés), gains semblables en pt et
+de ; es `accentfaute.courants.wrong` 48,1 -> 48,2 (référence es régénérée). Habitudes : `HabitPlausibilityTest`.

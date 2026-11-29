@@ -553,7 +553,9 @@ class Dictionary private constructor(
             // Un mot sans accent dont la version accentuée domine (« ete » pour « été ») est une faute du corpus : jamais
             // une correction (« eet » -> « est », pas « ete »).
             if (candidate in dominatedByAccented) return
-            val isSwap = distance == 1 && isAdjacentSwap(lower, candidate)
+            // Inversion, aussi quand un accent manque en plus (« peice » -> « pièce ») dans les langues à accent léger.
+            val isSwap = (distance == 1 && isAdjacentSwap(lower, candidate)) ||
+                (distance == 2 && accentPolicy.lightAccentSlips && isAdjacentSwap(lower, WordForms.foldAccents(candidate)))
             // Habitudes : seulement pour un candidat qui peut encore passer devant ou à égalité (plus loin, il est battu).
             val habit = if (activeHabits != null && distance <= contest.bestDistance) activeHabits.score(lower, candidate) else HabitScore.NONE
             // Coût pondéré par la proximité des touches (0 si elle est désactivée : sans effet). Un accent oublié ou mal mis au sein

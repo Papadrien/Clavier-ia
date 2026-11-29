@@ -28,8 +28,21 @@ class CandidateScoreTest {
     }
 
     @Test
-    fun `une habitude passe devant la proximite des touches`() {
-        assertTrue(score(habit = HabitScore(0, 0, 1), cost = 60) > score(cost = 0))
+    fun `une paire acceptee passe devant la proximite des touches`() {
+        assertTrue(score(habit = HabitScore(2, 0, 0), cost = 60) > score(cost = 0))
+    }
+
+    @Test
+    fun `contexte et usage ne passent pas devant une faute plus plausible au clavier`() {
+        // 29/11/2026 : « quo » -> « que » (touche éloignée, coût 4), mot très tapé, ne doit pas battre « qui » (touche voisine, coût 2).
+        val strongest = HabitScore(accepted = 0, context = 100_000, usage = 1_000_000)
+        assertTrue(score(cost = 2, frequency = 1_665_879) > score(habit = strongest, cost = 4, frequency = 5_083_052))
+    }
+
+    @Test
+    fun `contexte et usage passent devant la frequence du corpus`() {
+        assertTrue(score(habit = HabitScore(0, 0, 1), frequency = 10) > score(frequency = 1_000))
+        assertTrue(score(habit = HabitScore(0, 1, 0), frequency = 10) > score(frequency = 10_000))
     }
 
     @Test
