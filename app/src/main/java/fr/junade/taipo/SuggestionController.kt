@@ -184,6 +184,11 @@ class SuggestionController(
     // Une touche du clavier a été pressée dans ce champ : seul du texte tapé (pas collé ni rempli par une appli) est retenu à la sortie du champ.
     private var typedInField = false
 
+    // Texte avant le curseur lu au dernier rafraîchissement dans le champ de l'application (29/11/2026) : à la sortie du champ
+    // (champ suivant touché, action « Suivant »), l'application ne répond souvent plus sur le champ quitté ; [finishField] s'en sert
+    // alors pour retenir l'adresse tapée en dernier.
+    private var lastFieldTextBefore: String? = null
+
     /** À appeler à chaque nouveau champ, une fois [learningAllowed] à jour : relit le réglage et oublie les corrections en cours. */
     fun refreshHabitLearning(enabled: Boolean) {
         habitLearningEnabled = enabled
@@ -338,6 +343,7 @@ class SuggestionController(
         correctionHistory.clear()
         typedInField = false
         lastEmailRecorded = null
+        lastFieldTextBefore = null
     }
 
     /**
@@ -352,6 +358,7 @@ class SuggestionController(
      * mot reste proposé après lui (story 1.16) ; à défaut, l'emoji qui suit habituellement ce contexte.
      */
     fun refresh(textBeforeCursor: String) {
+        if (!host.promptActive()) lastFieldTextBefore = textBeforeCursor
         updateNextLetters(textBeforeCursor)
         if (!host.barReady()) return
         // Saisie par glissement : les autres mots possibles restent affichés tant que le mot glissé est juste avant le curseur.
@@ -703,7 +710,10 @@ class SuggestionController(
         logAutocorrectStats(force = true) // phase 6 (debug) : bilan à la sortie de chaque champ
         if (!typedInField || !emailsAllowed || host.promptActive()) return
         typedInField = false
-        val before = host.inputConnection()?.getTextBeforeCursor(TEXT_CONTEXT_LOOKBEHIND, 0)?.toString() ?: return
+        // Le champ quitté ne répond souvent plus (rien, ou vide) : le texte lu au dernier rafraîchissement le remplace.
+        val live = host.inputConnection()?.getTextBeforeCursor(TEXT_CONTEXT_LOOKBEHIND, 0)?.toString()
+        val before = live?.takeIf { it.isNotEmpty() } ?: lastFieldTextBefore ?: return
+        lastFieldTextBefore = null
         // Terminée par une espace ou un retour à la ligne, elle a déjà été retenue à ce moment-là.
         if (before.isEmpty() || before.last().isWhitespace()) return
         recordTypedEmail(before, truncated = before.length >= TEXT_CONTEXT_LOOKBEHIND)
