@@ -74,7 +74,9 @@ class KeyboardController(initialState: KeyboardState = KeyboardState()) {
 
     /**
      * [textBeforeCursor] (optionnel) sert au double espace : si l'espace tapé suit
-     * un mot déjà suivi d'un seul espace, ce dernier est remplacé par ". ".
+     * un mot déjà suivi d'un seul espace, ce dernier est remplacé par ". ". Il sert aussi à la ponctuation : un point, une
+     * virgule ou une parenthèse fermante tapé après « mot » + espace passe devant l'espace (« mot. »), voir
+     * [TypingRules.movesBeforeSpace].
      *
      * [uptimeMillis] (optionnel) est l'instant de l'appui : deux appuis sur Maj à moins de
      * [SHIFT_DOUBLE_TAP_MS] verrouillent les majuscules. Sans lui, aucun double appui n'est détecté.
@@ -91,7 +93,11 @@ class KeyboardController(initialState: KeyboardState = KeyboardState()) {
                     action.char
                 }
                 state = state.copy(isShifted = state.isCapsLock)
-                KeyPressResult(commit = c.toString(), newState = state)
+                if (textBeforeCursor != null && TypingRules.movesBeforeSpace(textBeforeCursor, c, state.language)) {
+                    KeyPressResult(commit = "$c ", deleteBefore = 1, newState = state)
+                } else {
+                    KeyPressResult(commit = c.toString(), newState = state)
+                }
             }
 
             KeyAction.Shift -> {
