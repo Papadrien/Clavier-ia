@@ -44,4 +44,20 @@ class DigitSwipeTest {
         assertFalse(DigitSwipe.keepsKey(dx = 60f, dy = 20f, touchSlopPx = 8f), "glissement de côté")
         assertFalse(DigitSwipe.keepsKey(dx = 0f, dy = -30f, touchSlopPx = 8f), "vers le haut")
     }
+
+    // Saisie par glissement activée : touche de 100 px de haut, seuil du chiffre (60 px) déjà franchi.
+
+    @Test
+    fun `une descente courte reste un chiffre`() {
+        assertFalse(DigitSwipe.becomesGesture(dx = 0f, dy = 70f, peakDy = 70f, keyHeightPx = 100f))
+        assertFalse(DigitSwipe.becomesGesture(dx = 30f, dy = 110f, peakDy = 110f, keyHeightPx = 100f), "un peu en biais, une touche plus bas")
+        assertFalse(DigitSwipe.becomesGesture(dx = 0f, dy = 110f, peakDy = 140f, keyHeightPx = 100f), "léger retour en levant le doigt")
+    }
+
+    @Test
+    fun `le doigt qui continue fait un mot glisse`() {
+        assertTrue(DigitSwipe.becomesGesture(dx = 0f, dy = 160f, peakDy = 160f, keyHeightPx = 100f), "plus loin qu'une touche et demie")
+        assertTrue(DigitSwipe.becomesGesture(dx = 120f, dy = 90f, peakDy = 90f, keyHeightPx = 100f), "part de côté")
+        assertTrue(DigitSwipe.becomesGesture(dx = 10f, dy = 60f, peakDy = 120f, keyHeightPx = 100f), "remonte")
+    }
 }

@@ -277,6 +277,11 @@ class KeyboardView(context: Context) : View(context) {
     // Touche du haut dont le glissement vers le bas peut encore saisir le chiffre (null : chiffre déjà saisi, autre touche, aucune).
     private var digitSwipeKey: Key? = null
 
+    // Saisie par glissement activée : seuil du chiffre franchi, chiffre en attente du relâchement (voir DigitSwipe.becomesGesture).
+    // [digitPeakDy] : point le plus bas atteint depuis l'appui, pour voir le doigt remonter.
+    private var armedDigitKey: Key? = null
+    private var digitPeakDy = 0f
+
     // Story 1.10 : bulle d'agrandissement de la touche pressée (retour visuel de frappe), affichée
     // au-dessus de la touche tant qu'elle est maintenue. Réservée aux touches qui saisissent un
     // caractère (lettres/chiffres/symboles) : les touches de fonction (espace, maj, retour arrière,
@@ -820,6 +825,8 @@ class KeyboardView(context: Context) : View(context) {
         gestureCandidate = gestureListener != null && isGestureLetter(pressedKey) && swipeTypingAllowed()
         if (gestureCandidate) gesturePath += GestureDecoder.Point(x, y)
         digitSwipeKey = pressedKey?.takeIf { it.longPressChar != null }
+        armedDigitKey = null
+        digitPeakDy = 0f
         digitSwipeAnimation.cancel()
         pressedKey?.takeIf { it.longPressChar != null }?.let { digitSwipeAnimation.onPress(it) }
         keyPreview.press(pressedKey.takeIf { showsPreview(it) }, SystemClock.uptimeMillis())
@@ -841,6 +848,10 @@ class KeyboardView(context: Context) : View(context) {
         if (longPressCommitted) return
         if (gestureActive) {
             addGesturePoint(x, y)
+            return
+        }
+        if (armedDigitKey != null) {
+            followArmedDigit(x, y)
             return
         }
         if (gestureCandidate) {
@@ -910,7 +921,7 @@ class KeyboardView(context: Context) : View(context) {
      * Glissement vers le bas sur une touche du haut (rangée de chiffres désactivée : seules ces touches ont un
      * [Key.longPressChar]) : saisit son chiffre dès que le seuil est franchi, le relâchement ne saisit plus la lettre.
      */
-    private fun commitDigitSwipe(x: Float, y: Float, time: Long): Boolean {
+    private fun commitDigitSwipe(x: Float, y: Float, time: Long, released: Boolean = false): Boolean {
         val key = pressedKey ?: return false
         val digit = key.longPressChar ?: return false
         if (key != digitSwipeKey) return false
@@ -918,14 +929,45 @@ class KeyboardView(context: Context) : View(context) {
         val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
         if (!DigitSwipe.isTriggered(x - downX, y - downY, DigitSwipe.threshold(keyHeight, slop), time - downTime)) return false
         cancelKeyLongPress()
-        longPressCommitted = true
         digitSwipeKey = null
         keyPreview.dismiss()
         digitSwipeAnimation.onCommit()
+        // Saisie par glissement activée, doigt encore posé : le chiffre attend le relâchement, le geste peut encore devenir un mot.
+        if (gestureCandidate && !released) {
+            stopRepeat()
+            armedDigitKey = key
+            digitPeakDy = y - downY
+            invalidate()
+            return true
+        }
+        longPressCommitted = true
         keyListener?.onKey(Key("longpress_$digit", digit.toString(), KeyAction.TypeChar(digit)))
         digitHintListener?.onSwipeDigit()
         invalidate()
         return true
+    }
+
+    /**
+     * Chiffre en attente (seuil franchi, saisie par glissement activée) : tant que le doigt reste sur une descente courte, le chiffre
+     * attend le relâchement ; s'il continue ([DigitSwipe.becomesGesture]), le chiffre est abandonné et le geste devient un mot glissé,
+     * tracé depuis l'appui.
+     */
+    private fun followArmedDigit(x: Float, y: Float) {
+        val key = armedDigitKey ?: return
+        gesturePath += GestureDecoder.Point(x, y)
+        val dy = y - downY
+        if (dy > digitPeakDy) digitPeakDy = dy
+        val keyHeight = keyBounds(key)?.height() ?: return
+        if (!DigitSwipe.becomesGesture(x - downX, dy, digitPeakDy, keyHeight)) return
+        armedDigitKey = null
+        startGesture()
+    }
+
+    /** Relâchement avec un chiffre en attente : il est saisi maintenant (la lettre ne l'est pas). */
+    private fun commitArmedDigit(key: Key) {
+        val digit = key.longPressChar ?: return
+        keyListener?.onKey(Key("longpress_$digit", digit.toString(), KeyAction.TypeChar(digit)))
+        digitHintListener?.onSwipeDigit()
     }
 
     /** Vrai si le doigt descend depuis la touche du haut appuyée, sans avoir saisi son chiffre : elle reste la touche visée. */
@@ -1048,12 +1090,26 @@ class KeyboardView(context: Context) : View(context) {
             finishGesture(x, y)
             return
         }
+        armedDigitKey?.let { key ->
+            // Chiffre en attente : le relâchement le saisit (aussi quand un autre doigt se pose, comme quand il était saisi au seuil).
+            armedDigitKey = null
+            gestureCandidate = false
+            gesturePath.clear()
+            digitSwipeAnimation.onRelease()
+            stopRepeat()
+            cancelKeyLongPress()
+            keyPreview.release(SystemClock.uptimeMillis())
+            pressedKey = null
+            commitArmedDigit(key)
+            invalidate()
+            return
+        }
         gestureCandidate = false
         spaceBarAnimation.onRelease()
         // Doigt levé sans nouveau déplacement depuis que le délai minimal est passé : le glissement saisit le chiffre maintenant.
         val swipeOpen = !keyPopup.isShown && !longPressCommitted
         val keptKey = swipeOpen && keptByDigitSwipe(x, y)
-        if (swipeOpen && digitAllowed) commitDigitSwipe(x, y, time)
+        if (swipeOpen && digitAllowed) commitDigitSwipe(x, y, time, released = true)
         digitSwipeAnimation.onRelease()
         stopRepeat()
         cancelKeyLongPress()
@@ -1147,6 +1203,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun cancelTouch() {
         pressedControl = null
+        armedDigitKey = null
         gestureActive = false
         gestureCandidate = false
         gesturePath.clear()

@@ -17,6 +17,10 @@ import kotlin.math.abs
  * - tant que le doigt descend ([keepsKey]), la touche du haut reste visée : un geste trop court saisit sa lettre, même si le
  *   doigt s'est levé sur la rangée du dessous.
  *
+ * Saisie par glissement activée (29/11/2026) : un mot glissé qui part d'une touche du haut vers le bas (« ici », « ok ») ressemble au
+ * début du geste. Le chiffre n'est alors plus saisi dès le seuil franchi, mais au relâchement : s'il continue
+ * ([becomesGesture] : il va plus loin qu'une touche et demie, part de côté ou remonte), le geste devient un mot glissé.
+ *
  * Logique pure, testée en JVM (`DigitSwipeTest`).
  */
 object DigitSwipe {
@@ -48,4 +52,20 @@ object DigitSwipe {
      * encore la touche du haut qui est visée, pas celle sur laquelle le doigt arrive.
      */
     fun keepsKey(dx: Float, dy: Float, touchSlopPx: Float): Boolean = dy > touchSlopPx && dy >= abs(dx)
+
+    /** Au-delà de cette distance depuis l'appui (en hauteurs de touche), le geste n'est plus un chiffre mais un mot glissé. */
+    const val GESTURE_TRAVEL_RATIO = 1.5f
+
+    /** Remontée (en hauteurs de touche) depuis le point le plus bas atteint qui fait du geste un mot glissé. */
+    const val GESTURE_RISE_RATIO = 0.5f
+
+    /**
+     * Vrai si le geste, après avoir franchi le seuil du chiffre, continue comme un mot glissé : le doigt s'éloigne de plus de
+     * [GESTURE_TRAVEL_RATIO] hauteurs de touche de l'appui, part plus de côté que vers le bas, ou remonte de [GESTURE_RISE_RATIO]
+     * hauteur de touche depuis le point le plus bas atteint ([peakDy]). Sinon, le relâchement saisit le chiffre.
+     */
+    fun becomesGesture(dx: Float, dy: Float, peakDy: Float, keyHeightPx: Float): Boolean {
+        val travel = GESTURE_TRAVEL_RATIO * keyHeightPx
+        return dx * dx + dy * dy > travel * travel || abs(dx) > dy || peakDy - dy > GESTURE_RISE_RATIO * keyHeightPx
+    }
 }
