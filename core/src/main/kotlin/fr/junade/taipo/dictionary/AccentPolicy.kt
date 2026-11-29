@@ -40,6 +40,13 @@ class AccentPolicy(
      * aux langues où presque chaque mot porte un signe diacritique et où l'on tape souvent sans eux (voir docs/langues.md).
      */
     val foldsAccentsInSearch: Boolean = false,
+    /**
+     * Accent léger (29/11/2026) : dans une faute à plusieurs erreurs, un accent oublié ou mal mis coûte moitié moins qu'une touche
+     * voisine (« onserer » -> « insérer »), voir `Dictionary.accentAwareCost`. Pour les langues où l'accent s'obtient par appui long
+     * sur la lettre (français, anglais, espagnol, portugais, italien, allemand). Pas pour les langues nordiques, où å, ä, ö, æ, ø ont
+     * leur propre touche (banc : reculs en suédois, finnois, norvégien), ni pour celles qui cherchent déjà sans accents.
+     */
+    val lightAccentSlips: Boolean = false,
 ) {
 
     /** Rapport minimal de fréquence (accentuée / sans accent) pour que [plain] soit corrigé en [accented]. */
@@ -61,6 +68,7 @@ class AccentPolicy(
             strictDominance = 10L,
             keptPlain = setOf("tache", "taches"),
             strictPair = ::isParticipleVariant,
+            lightAccentSlips = true,
         )
 
         /**
@@ -79,6 +87,7 @@ class AccentPolicy(
             strictPair = { _, accented -> 'ß' in accented },
             transliteration = true,
             nounsKeepValidWords = true,
+            lightAccentSlips = true,
         )
 
         /**
@@ -92,6 +101,7 @@ class AccentPolicy(
             keptPlain = setOf("e", "da", "si", "la", "li", "ne", "se", "te", "di", "papa", "meta"),
             strictPair = { _, _ -> true },
             foldsAccentsInSearch = true,
+            lightAccentSlips = true,
         )
 
         /**
@@ -107,6 +117,7 @@ class AccentPolicy(
                 "pratica", "critica", "da", "de", "mas", "pelo", "porque", "que", "avo",
             ),
             strictPair = { _, _ -> true },
+            lightAccentSlips = true,
         )
 
         /** Néerlandais : peu d'accents (één / een, vóór / voor, café) ; la forme sans accent est le plus souvent juste : seuil de 10. */
@@ -158,6 +169,7 @@ class AccentPolicy(
             strictDominance = 10L,
             keptPlain = setOf("papa", "papas", "seria", "serias", "sabia", "sabias"),
             strictPair = { _, _ -> true },
+            lightAccentSlips = true,
         )
     }
 }
