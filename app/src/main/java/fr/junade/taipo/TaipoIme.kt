@@ -901,11 +901,8 @@ class TaipoIme : InputMethodService() {
 
         // Double espace : l'espace précédent est remplacé par ". " ; ponctuation tapée après « mot » + espace : elle passe
         // devant l'espace (« mot. »). Pas de sélection active, et seulement dans un champ de texte.
-        val spacingContext = if (
-            (key.action == KeyAction.Space && autocorrection == null || TypingRules.isPunctuationKey(key)) &&
-            !fieldEditor.hasSelection() &&
-            fieldType.doubleSpacePeriod
-        ) {
+        val spacingKey = key.action == KeyAction.Space && autocorrection == null || TypingRules.isPunctuationKey(key)
+        val spacingContext = if (spacingKey && !fieldEditor.hasSelection() && fieldType.doubleSpacePeriod) {
             currentInputConnection?.getTextBeforeCursor(2, 0)?.toString()
         } else {
             null

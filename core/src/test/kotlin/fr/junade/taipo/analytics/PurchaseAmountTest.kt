@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 class PurchaseAmountTest {
 
     private fun sent(micros: Long, currency: String?) =
-        AnalyticsProps.of(*PurchaseAmount.props(micros, currency)).forSdk()
+        AnalyticsProps.of(PurchaseAmount.props(micros, currency)).forSdk()
 
     @Test
     fun `le prix part dans la devise affichee`() {
