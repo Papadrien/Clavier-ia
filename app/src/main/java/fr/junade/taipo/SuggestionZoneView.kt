@@ -1,12 +1,14 @@
 package fr.junade.taipo
 
 import android.content.Context
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.TextView
 import fr.junade.taipo.dictionary.WordSuggestion
 
 /**
@@ -26,13 +28,51 @@ internal class SuggestionZoneView(context: Context) : FrameLayout(context) {
     private val inlineRow = LinearLayout(context)
     private val inlineScroll = HorizontalScrollView(context)
 
+    /**
+     * Adresse e-mail retenue proposée devant les suggestions d'auto-remplissage (29/11/2026) : elles remplacent la bande de mots,
+     * l'adresse n'y serait sinon jamais visible dans un champ de connexion. Hors de [inlineRow], dont [setInlineViews] gère seul
+     * les enfants (vues du système).
+     */
+    private val emailChip = TextView(context)
+    private var emailSuggestion: WordSuggestion? = null
+    private var wordListener: SuggestionStripView.OnWordClickListener? = null
+    private val inlineContent = LinearLayout(context)
+
     init {
         inlineRow.orientation = LinearLayout.HORIZONTAL
         inlineRow.gravity = Gravity.CENTER_VERTICAL
         inlineScroll.isHorizontalScrollBarEnabled = false
         inlineScroll.overScrollMode = View.OVER_SCROLL_NEVER
-        inlineScroll.addView(
+
+        val chipPadding = dimen(R.dimen.taipo_suggestion_chip_padding).toInt()
+        val shadow = dimen(R.dimen.taipo_key_shadow_height).toInt()
+        emailChip.setTextColor(context.themeColor(R.color.text_primary))
+        emailChip.setFixedTextSizeRes(R.dimen.taipo_suggestion_chip_text_size)
+        emailChip.useTaipoFont()
+        emailChip.gravity = Gravity.CENTER
+        emailChip.maxLines = 1
+        emailChip.ellipsize = TextUtils.TruncateAt.END
+        emailChip.maxWidth = (EMAIL_CHIP_MAX_WIDTH_DP * resources.displayMetrics.density).toInt()
+        emailChip.background = BarStyle(context).pillBackground(R.color.surface_button)
+        emailChip.setPadding(chipPadding, 0, chipPadding, shadow)
+        emailChip.visibility = View.GONE
+        emailChip.setOnClickListener { emailSuggestion?.let { wordListener?.onWordClick(it) } }
+        emailChip.announceAsButton()
+
+        inlineContent.orientation = LinearLayout.HORIZONTAL
+        inlineContent.gravity = Gravity.CENTER_VERTICAL
+        inlineContent.addView(
+            emailChip,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT).apply {
+                marginEnd = dimen(R.dimen.taipo_suggestion_chip_gap).toInt()
+            },
+        )
+        inlineContent.addView(
             inlineRow,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT),
+        )
+        inlineScroll.addView(
+            inlineContent,
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT),
         )
         inlineScroll.visibility = View.GONE
@@ -65,6 +105,12 @@ internal class SuggestionZoneView(context: Context) : FrameLayout(context) {
     /** Story 1.17 : remplit les 3 emplacements de mots (liste vide ou null = emplacement vide). */
     fun setWordSuggestions(words: List<WordSuggestion?>) {
         suggestionStrip.setWords(words)
+        // La première adresse proposée est aussi montrée devant les suggestions d'auto-remplissage.
+        val email = words.firstOrNull { it?.kind == WordSuggestion.Kind.EMAIL }
+        emailSuggestion = email
+        emailChip.text = email?.text.orEmpty()
+        emailChip.contentDescription = email?.text
+        emailChip.visibility = if (email != null) View.VISIBLE else View.GONE
     }
 
     fun setOnWordSuggestionEditListener(listener: SuggestionStripView.OnWordEditListener?) {
@@ -73,6 +119,7 @@ internal class SuggestionZoneView(context: Context) : FrameLayout(context) {
 
     fun setOnWordSuggestionClickListener(listener: SuggestionStripView.OnWordClickListener) {
         suggestionStrip.setOnWordClickListener(listener)
+        wordListener = listener
     }
 
     /**
@@ -117,6 +164,11 @@ internal class SuggestionZoneView(context: Context) : FrameLayout(context) {
     fun render(words: Boolean, inline: Boolean) {
         show(suggestionStrip, words)
         show(inlineScroll, inline)
+    }
+
+    private companion object {
+        /** Largeur maximale de la pastille d'adresse : les suggestions d'auto-remplissage restent visibles à côté. */
+        const val EMAIL_CHIP_MAX_WIDTH_DP = 200f
     }
 
     private fun show(view: View, visible: Boolean) {

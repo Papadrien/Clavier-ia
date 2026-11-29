@@ -632,3 +632,38 @@ le moins de mauvaises corrections sur les phrases réelles, à 0,5 point près d
 Références écrites (`tools/autocorrect-bench/<code>/baseline.txt`) et vérifiées par `AutocorrectBaselineTest`. Piste suivante : règles de
 contexte par langue (à écrire avec des locuteurs natifs), en commençant par le roumain (le plus de mauvaises corrections).
 
+
+## Accent léger dans les fautes à plusieurs erreurs (29/11/2026)
+
+Signalé : « onserer » n'était pas corrigé en « insérer » (o pour i, accent oublié). L'accent oublié coûtait autant qu'une touche
+voisine (2) : « insérer » était à égalité de coût avec des mots plus fréquents à deux touches voisines, et la marge restait sous le
+seuil. Désormais, pour un candidat à deux erreurs ou plus, un accent oublié ou mal mis coûte 1 (`Dictionary.accentAwareCost`), dans
+les langues où l'accent se met par appui long (`AccentPolicy.lightAccentSlips` : français et anglais, espagnol, portugais, italien,
+allemand).
+
+Essais écartés : le même coût de 1 appliqué aussi aux fautes simples fait reculer toutes les langues (les mots accentués passent
+devant les lettres oubliées, `typos.courants.oubli.ok` fr 79,1 -> 77,6) ; appliqué aux langues nordiques (å, ä, ö, æ, ø ont leur
+touche), il fait reculer le suédois, le finnois et le norvégien.
+
+| Mesure | avant | après |
+|---|---|---|
+| `accentfaute.courants.ok` fr / es / pt / de | 45,1 / 34,9 / 51,4 / 49,1 | 56,7 / 45,5 / 57,4 / 54,2 |
+| `accentfaute.varies.ok` fr / es / pt / de | 51,7 / 49,6 / 61,0 / 71,0 | 68,5 / 68,9 / 75,9 / 77,1 |
+| `accentfaute.courants.wrong` fr | 36,5 | 31,7 |
+| `longues.varies.trois.wrong` fr | 14,67 | 15,67 |
+| `longues.courants.deux.wrong` fr | 6,67 | 7,0 |
+| `inconnus.courants.faux` fr | 74,33 | 74,67 |
+
+Phrases justes et cas de contexte inchangés. Références régénérées : fr, en, es, de, pt (l'anglais et l'espagnol avaient aussi
+des gains antérieurs non enregistrés).
+
+## Habitudes plafonnées et inversion avec accent (29/11/2026)
+
+Signalé : « quo » corrigé en « que » au lieu de « qui », « en peice » en « en place » au lieu de « en pièce ». Le contexte appris
+(1e5 par unité de ln) et l'usage (1e3) écrasaient la plausibilité au clavier, et, depuis le score unique (point 2), même la
+distance : avec 800 « que » tapés, « quo » -> « que » (o et e éloignés) gagnait avec une marge de 960. Désormais (`CandidateScore`),
+une paire acceptée garde son poids ; le contexte vaut 9 à 10,5 et l'usage 5 à 7, en tout moins que l'écart entre une touche voisine
+et une touche éloignée (20). Une inversion avec un accent oublié (« peice » / « pièce ») reçoit le bonus d'inversion.
+
+Banc (sans habitudes) : seul `accentfaute` bouge, fr 56,7 -> 57,0 (courants) et 68,5 -> 69,4 (variés), gains semblables en pt et
+de ; es `accentfaute.courants.wrong` 48,1 -> 48,2 (référence es régénérée). Habitudes : `HabitPlausibilityTest`.

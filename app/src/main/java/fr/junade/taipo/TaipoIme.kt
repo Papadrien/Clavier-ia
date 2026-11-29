@@ -610,6 +610,7 @@ class TaipoIme : InputMethodService() {
         suggestions.emailFieldAllowed = SuggestionPolicy.allowsEmailSuggestions(info?.inputType ?: 0) &&
             (info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
         clipboard.pasteAllowedInField = SuggestionPolicy.allowsPasteSuggestion(info?.inputType ?: 0)
+        clipboard.numericPasteField = SuggestionPolicy.numericPasteField(info?.inputType ?: 0)
         // Types d'images que le champ accepte (capture d'écran proposée au collage) : vide = le champ n'accepte que du texte.
         clipboard.fieldImageMimeTypes = info?.let { EditorInfoCompat.getContentMimeTypes(it).toList() }.orEmpty()
         fieldType = FieldType.of(info?.inputType ?: 0)
@@ -898,9 +899,10 @@ class TaipoIme : InputMethodService() {
         val endsTypedWord = autocorrections.onKey(key, SystemClock.uptimeMillis())
         val autocorrection = if (endsTypedWord && autocorrectionAllowed()) applyDictionaryAutocorrection() else null
 
-        // Double espace : l'espace précédent est remplacé par ". " (pas de sélection active).
-        val doubleSpaceContext = if (key.action == KeyAction.Space &&
-            autocorrection == null &&
+        // Double espace : l'espace précédent est remplacé par ". " ; ponctuation tapée après « mot » + espace : elle passe
+        // devant l'espace (« mot. »). Pas de sélection active, et seulement dans un champ de texte.
+        val spacingContext = if (
+            (key.action == KeyAction.Space && autocorrection == null || TypingRules.isPunctuationKey(key)) &&
             !fieldEditor.hasSelection() &&
             fieldType.doubleSpacePeriod
         ) {
@@ -909,7 +911,7 @@ class TaipoIme : InputMethodService() {
             null
         }
 
-        val result = controller.onKey(key, doubleSpaceContext, SystemClock.uptimeMillis())
+        val result = controller.onKey(key, spacingContext, SystemClock.uptimeMillis())
 
         // La suppression précède l'insertion (double espace : on retire l'espace avant d'ajouter ". ").
         if (result.deleteBefore > 0) {
@@ -1162,8 +1164,8 @@ class TaipoIme : InputMethodService() {
         if (!confirmBeforeOrResync(ic, typedBefore)) return
         // Une espace suit déjà le mot : elle est remplacée par celle qu'on ajoute, jamais doublée.
         val spaceAfter = textAfter.getOrNull(wordAfter.length) == ' '
-        // Une virgule suit le mot : aucune espace n'est ajoutée (« mot, » et non « mot , »).
-        val separator = TypingRules.separatorAfterSuggestion(textAfter, wordAfter)
+        // Une ponctuation qui se colle au mot le suit : aucune espace n'est ajoutée (« mot, » et non « mot , »).
+        val separator = TypingRules.separatorAfterSuggestion(textAfter, wordAfter, controller.state.language)
         hapticFeedback.perform(hapticIntensity)
         onUserTyped()
         clearHighlightIfNeeded()

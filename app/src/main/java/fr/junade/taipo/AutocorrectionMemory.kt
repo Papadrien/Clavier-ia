@@ -108,12 +108,43 @@ internal object TypingRules {
         else -> false
     }
 
+    /** Une touche de ponctuation (ni lettre, ni chiffre, ni apostrophe, ni trait d'union). */
+    fun isPunctuationKey(key: Key): Boolean = (key.action as? KeyAction.TypeChar)?.char?.let { !isWordChar(it) && !it.isWhitespace() } ?: false
+
     private fun isWordChar(char: Char): Boolean = char.isLetterOrDigit() || char == '\'' || char == '-'
 
     /**
-     * Séparateur ajouté après un mot suggéré touché : une espace, sauf si une virgule suit déjà le mot
-     * ([textAfter] = texte après le curseur, [wordAfter] = suite du mot), pour ne pas obtenir « mot , ».
+     * Ponctuation qui se colle au mot qui la précède, sans espace : point, virgule, points de suspension, fermeture de
+     * parenthèse, de crochet, d'accolade ou de guillemet anglais. Hors français, aussi « ! ? ; : » et le guillemet fermant
+     * « » » ; en français, la typographie met une espace devant ceux-là (« Bonjour ! »), ils ne se collent donc pas.
      */
-    fun separatorAfterSuggestion(textAfter: String, wordAfter: String): String =
-        if (textAfter.getOrNull(wordAfter.length) == ',') "" else " "
+    fun attachesToPreviousWord(char: Char, language: KeyboardLanguage): Boolean =
+        char in ALWAYS_ATTACHED || (language != KeyboardLanguage.FR && char in ATTACHED_OUTSIDE_FRENCH)
+
+    /**
+     * Séparateur ajouté après un mot suggéré touché : une espace, sauf si une ponctuation qui se colle au mot le suit déjà
+     * ([textAfter] = texte après le curseur, [wordAfter] = suite du mot), pour ne pas obtenir « mot , » ou « mot . ».
+     */
+    fun separatorAfterSuggestion(textAfter: String, wordAfter: String, language: KeyboardLanguage): String {
+        val next = textAfter.getOrNull(wordAfter.length) ?: return " "
+        return if (attachesToPreviousWord(next, language)) "" else " "
+    }
+
+    /**
+     * Vrai si [char], tapé après [textBeforeCursor], doit passer devant l'espace qui termine le texte : « mot | » + « . »
+     * donne « mot. | » (l'espace ajoutée après une suggestion, ou tapée par habitude, reste après la ponctuation). Seulement
+     * quand une seule espace suit un mot (ou une ponctuation fermante) : deux espaces, un début de ligne ou un texte vide
+     * ne changent rien.
+     */
+    fun movesBeforeSpace(textBeforeCursor: String, char: Char, language: KeyboardLanguage): Boolean {
+        if (!attachesToPreviousWord(char, language)) return false
+        val n = textBeforeCursor.length
+        if (n < 2 || textBeforeCursor[n - 1] != ' ') return false
+        val previous = textBeforeCursor[n - 2]
+        return previous.isLetterOrDigit() || previous in CLOSING
+    }
+
+    private const val CLOSING = ")]}”»"
+    private const val ALWAYS_ATTACHED = ",.…)]}”"
+    private const val ATTACHED_OUTSIDE_FRENCH = "!?;:»"
 }

@@ -491,6 +491,25 @@ class Dictionary private constructor(
         return if (stored != null && stored != stored.lowercase()) stored else applyOriginalCasing(word, correction)
     }
 
+    /**
+     * Coût de saisie de [candidate] pour [lower], à [distance] erreurs (au moins 2), quand un accent oublié ou mal mis fait partie de
+     * la faute (29/11/2026) : coût des formes sans accents, plus [ACCENT_SLIP_COST] par accent, au lieu d'un coût de touche voisine.
+     * « onserer » -> « insérer » (touche voisine + accent oublié) passe ainsi devant les mots à deux touches voisines. Réservé aux
+     * fautes à plusieurs erreurs : appliqué aussi à une seule erreur, il faisait passer des mots accentués devant les bonnes
+     * corrections de lettres oubliées (banc du 29/11/2026, toutes langues). Seulement si la langue le prévoit
+     * ([AccentPolicy.lightAccentSlips]) ; sinon, coût habituel.
+     */
+    private fun accentAwareCost(lower: String, candidate: String, distance: Int): Int {
+        val cost = proximity.editCost(lower, candidate)
+        if (!accentPolicy.lightAccentSlips || !proximity.isEnabled) return cost
+        val typedPlain = WordForms.foldAccents(lower)
+        val candidatePlain = WordForms.foldAccents(candidate)
+        if (typedPlain == lower && candidatePlain == candidate) return cost
+        val plainDistance = damerauLevenshteinBounded(typedPlain, candidatePlain, distance)
+        if (plainDistance >= distance) return cost
+        return minOf(cost, proximity.editCost(typedPlain, candidatePlain) + ACCENT_SLIP_COST * (distance - plainDistance))
+    }
+
     /** Majuscule initiale suivie d'au moins une minuscule (« Paris », pas « PARIS » ni « paris »). */
     private fun isCapitalized(word: String): Boolean =
         word.length > 1 && word[0].isUpperCase() && word.drop(1).any { it.isLowerCase() }
@@ -534,11 +553,14 @@ class Dictionary private constructor(
             // Un mot sans accent dont la version accentuée domine (« ete » pour « été ») est une faute du corpus : jamais
             // une correction (« eet » -> « est », pas « ete »).
             if (candidate in dominatedByAccented) return
-            val isSwap = distance == 1 && isAdjacentSwap(lower, candidate)
+            // Inversion, aussi quand un accent manque en plus (« peice » -> « pièce ») dans les langues à accent léger.
+            val isSwap = (distance == 1 && isAdjacentSwap(lower, candidate)) ||
+                (distance == 2 && accentPolicy.lightAccentSlips && isAdjacentSwap(lower, WordForms.foldAccents(candidate)))
             // Habitudes : seulement pour un candidat qui peut encore passer devant ou à égalité (plus loin, il est battu).
             val habit = if (activeHabits != null && distance <= contest.bestDistance) activeHabits.score(lower, candidate) else HabitScore.NONE
-            // Coût pondéré par la proximité des touches (0 si elle est désactivée : sans effet).
-            val cost = proximity.editCost(lower, candidate)
+            // Coût pondéré par la proximité des touches (0 si elle est désactivée : sans effet). Un accent oublié ou mal mis au sein
+            // d'une faute à plusieurs erreurs pèse moins qu'une touche voisine (voir [accentAwareCost]).
+            val cost = if (distance >= 2) accentAwareCost(lower, candidate, distance) else proximity.editCost(lower, candidate)
             // À distance égale, le meilleur score gagne (voir [CandidateScore] : mot personnel, habitudes, plausibilité de la
             // faute au clavier, inversion, fréquence). L'écart avec le suivant est la marge de confiance.
             var score = CandidateScore.of(frequency, cost, isSwap, isPersonal, habit)
@@ -1093,6 +1115,9 @@ class Dictionary private constructor(
 
         /** Coût maximal de [KeyProximity.editCost] d'une faute « plausible » (touche voisine, lettre oubliée ou effleurée, inversion). */
         internal const val PLAUSIBLE_SLIP_COST = 2
+
+        /** Coût d'un accent oublié ou mal mis dans une faute à plusieurs erreurs : moitié d'une touche voisine (voir [accentAwareCost]). */
+        private const val ACCENT_SLIP_COST = 1
 
         /** Nombre maximal de formes accentuées proposées en tête de la bande de suggestions. */
         private const val MAX_ACCENT_VARIANTS = 2

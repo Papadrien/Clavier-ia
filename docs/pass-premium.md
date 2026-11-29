@@ -60,7 +60,7 @@ Règles de passage gratuit ↔ premium :
 - **Prompts système** : sans pass, la ligne de l'accueil porte un cadenas à la place du chevron et ouvre l'écran du pass
   (lecture et modification des prompts réservées) ; avec le pass, elle ouvre la page des prompts.
 - **Clavier** : seulement au 6ᵉ épinglage, message avec « Voir le pass ».
-- Mesure d'usage : `premium_paywall_shown` et `premium_purchased`, avec l'origine (`docs/analytics.md`).
+- Mesure d'usage : `premium_paywall_shown` et `premium_purchased`, avec l'origine, et pour l'achat le montant et la devise affichés (`docs/analytics.md`).
 
 ## Debug
 
