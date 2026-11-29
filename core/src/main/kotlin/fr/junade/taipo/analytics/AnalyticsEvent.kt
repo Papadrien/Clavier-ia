@@ -119,7 +119,10 @@ class AnalyticsProps private constructor(val values: Map<String, Any>) {
          * Boolean, chaîne qui n'est pas un mot-clé (texte libre, majuscules, espaces), clé invalide, au-delà de
          * [MAX_PROPS]. Mieux vaut un événement incomplet qu'un texte qui fuit.
          */
-        fun of(vararg pairs: Pair<String, Any?>): AnalyticsProps {
+        fun of(vararg pairs: Pair<String, Any?>): AnalyticsProps = of(pairs.asList())
+
+        /** Comme `of(vararg)`, à partir d'une liste. */
+        fun of(pairs: List<Pair<String, Any?>>): AnalyticsProps {
             val out = LinkedHashMap<String, Any>()
             for ((key, value) in pairs) {
                 if (out.size >= MAX_PROPS) break

@@ -963,6 +963,25 @@ class KeyboardView(context: Context) : View(context) {
         startGesture()
     }
 
+    /**
+     * Relâchement avec un chiffre en attente (aussi quand un autre doigt se pose, comme quand il était saisi au seuil) : le geste se
+     * termine et le chiffre est saisi. Faux s'il n'y avait pas de chiffre en attente.
+     */
+    private fun releaseArmedDigit(): Boolean {
+        val key = armedDigitKey ?: return false
+        armedDigitKey = null
+        gestureCandidate = false
+        gesturePath.clear()
+        digitSwipeAnimation.onRelease()
+        stopRepeat()
+        cancelKeyLongPress()
+        keyPreview.release(SystemClock.uptimeMillis())
+        pressedKey = null
+        commitArmedDigit(key)
+        invalidate()
+        return true
+    }
+
     /** Relâchement avec un chiffre en attente : il est saisi maintenant (la lettre ne l'est pas). */
     private fun commitArmedDigit(key: Key) {
         val digit = key.longPressChar ?: return
@@ -1090,20 +1109,7 @@ class KeyboardView(context: Context) : View(context) {
             finishGesture(x, y)
             return
         }
-        armedDigitKey?.let { key ->
-            // Chiffre en attente : le relâchement le saisit (aussi quand un autre doigt se pose, comme quand il était saisi au seuil).
-            armedDigitKey = null
-            gestureCandidate = false
-            gesturePath.clear()
-            digitSwipeAnimation.onRelease()
-            stopRepeat()
-            cancelKeyLongPress()
-            keyPreview.release(SystemClock.uptimeMillis())
-            pressedKey = null
-            commitArmedDigit(key)
-            invalidate()
-            return
-        }
+        if (releaseArmedDigit()) return
         gestureCandidate = false
         spaceBarAnimation.onRelease()
         // Doigt levé sans nouveau déplacement depuis que le délai minimal est passé : le glissement saisit le chiffre maintenant.

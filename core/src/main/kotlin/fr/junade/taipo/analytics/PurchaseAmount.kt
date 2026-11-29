@@ -19,10 +19,10 @@ object PurchaseAmount {
     private val currencyRegex = Regex("^[A-Za-z]{3}$")
 
     /** Propriétés de l'achat ; vide si le montant ou la devise sont invalides (mieux vaut un événement sans prix qu'un faux prix). */
-    fun props(priceAmountMicros: Long, currencyCode: String?): Array<Pair<String, Any?>> {
-        if (priceAmountMicros < 0 || currencyCode == null || !currencyRegex.matches(currencyCode)) return emptyArray()
+    fun props(priceAmountMicros: Long, currencyCode: String?): List<Pair<String, Any?>> {
+        if (priceAmountMicros < 0 || currencyCode == null || !currencyRegex.matches(currencyCode)) return emptyList()
         val price = BigDecimal.valueOf(priceAmountMicros).movePointLeft(6).stripTrailingZeros().toPlainString()
-        return arrayOf(
+        return listOf(
             "currency" to currencyCode.lowercase(Locale.ROOT),
             "price" to price,
             "price_cents" to priceAmountMicros / MICROS_PER_CENT,

@@ -17,6 +17,7 @@ import fr.junade.taipo.BuildConfig
 import fr.junade.taipo.PremiumPass
 import fr.junade.taipo.analytics.Analytics
 import fr.junade.taipo.analytics.AnalyticsEvents
+import fr.junade.taipo.analytics.AnalyticsProps
 import fr.junade.taipo.analytics.PurchaseAmount
 
 /**
@@ -173,7 +174,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
                         // Montant et devise affichés sur l'écran du pass (ceux de Google Play pour le pays de l'acheteur).
                         val offer = productDetails?.oneTimePurchaseOfferDetails
                         val amount = offer?.let { PurchaseAmount.props(it.priceAmountMicros, it.priceCurrencyCode) }.orEmpty()
-                        Analytics.track(appContext, AnalyticsEvents.PREMIUM_PURCHASED, "source" to source, *amount)
+                        Analytics.track(appContext, AnalyticsEvents.PREMIUM_PURCHASED, AnalyticsProps.of(listOf("source" to source) + amount))
                         listener.onStateChanged(State.PURCHASED)
                     }
                     bought.isNotEmpty() -> listener.onStateChanged(State.ERROR) // achat refusé (signature) ou invérifiable
