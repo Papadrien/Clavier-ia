@@ -1,5 +1,7 @@
 package fr.junade.taipo.dictionary
 
+import kotlin.math.ln
+
 /**
  * Suggestions de mots de la bande du clavier (story 1.17) : mots proposés pendant la frappe, emplacements de la bande,
  * alternatives pour un mot déjà écrit. Extrait de [Dictionary] (audit 2.1, étape 10) ; le code est celui d'avant
@@ -33,7 +35,7 @@ internal class DictionarySuggestions(private val d: Dictionary) {
         // Tournure habituelle : à défaut de faute, un mot valide que les habitudes remplacent clairement (voir PhraseHabits).
         val correction = d.correctionFor(typed, personalWords = personalWords, habits = habits, previousWord = previousWord)
             ?: d.habitPhraseCorrectionFor(typed, personalWords, habits)
-        return (listOfNotNull(correction) + completionsFor(typed, limit, personalWords, listOfNotNull(correction))).take(limit)
+        return (listOfNotNull(correction) + completionsFor(typed, limit, personalWords, listOfNotNull(correction), previousWord)).take(limit)
     }
 
     /**
@@ -44,7 +46,12 @@ internal class DictionarySuggestions(private val d: Dictionary) {
      * - Si le mot tapé va être corrigé à l'espace (même [Dictionary.correctionFor] que l'autocorrection) :
      *   [mot tapé, correction, 1re complétion], la correction au centre (gras, elle va remplacer le
      *   mot tapé) et le mot tapé à gauche pour pouvoir la refuser.
+     * - Sinon, si une correction n'est que proposée (pas assez sûre pour être appliquée, voir
+     *   [Dictionary.correctionOrProposalFor]) : [1re complétion, correction proposée, 2e complétion], la correction au centre en
+     *   simple suggestion (poids normal), à toucher pour l'adopter, comme le participe non automatique.
      * - Sinon : les complétions, de gauche à droite, en simples suggestions (poids normal).
+     *
+     * Les complétions tiennent compte du mot précédent ([previousWord], voir [Dictionary.contextualCompletions]).
      *
      * [participle] : correction de contexte du mot tapé (homophone, a / à, participe passé attendu d'après l'auxiliaire :
      * voir [ContextualCorrection.lastWordFix]), appliquée à l'espace si [ParticipleFix.automatic], sinon seulement proposée ;
@@ -62,20 +69,52 @@ internal class DictionarySuggestions(private val d: Dictionary) {
         val empty = List<WordSuggestion?>(Dictionary.SUGGESTION_LIMIT) { null }
         if (!isSuggestible(typed)) return empty
         // Même règle que l'autocorrection : la tournure habituelle affichée en gras est celle qui sera appliquée.
-        val correction = d.correctionFor(typed, personalWords = personalWords, habits = habits, previousWord = previousWord)
-            ?: d.habitPhraseCorrectionFor(typed, personalWords, habits)
+        val strip = d.correctionOrProposalFor(typed, personalWords, habits, previousWord)
+        val correction = strip.correction ?: d.habitPhraseCorrectionFor(typed, personalWords, habits)
         // Mot valide qui suit un auxiliaire (« il a observe ») : le participe est proposé au centre.
-        if (correction == null && participle != null) return participleSlots(typed, participle, personalWords)
-        val completions = completionsFor(typed, Dictionary.SUGGESTION_LIMIT, personalWords, listOfNotNull(correction))
+        if (correction == null && participle != null) return participleSlots(typed, participle, personalWords, previousWord)
+        val proposed = strip.proposal?.takeIf { correction == null }
+        // Correction appliquée d'un mot qui ne commence aucun mot connu : candidat suivant de la correction (« soint » -> [soint, sont,
+        // soient]), pour que le bon mot reste à une touche si la correction est la mauvaise.
+        val runnerUp = strip.runnerUp?.takeIf { correction == strip.correction && d.contextualCompletions(typed.lowercase(), 1, previousWord).isEmpty() }
+        val completions = completionsFor(typed, Dictionary.SUGGESTION_LIMIT, personalWords, listOfNotNull(correction), previousWord)
         fun completion(index: Int) = completions.getOrNull(index)?.let { WordSuggestion(it, WordSuggestion.Kind.COMPLETION) }
+        // Le candidat suivant ou la correction proposée prend la place d'une complétion seulement s'il est nettement plus probable qu'elle
+        // après le mot précédent (voir [likelihood] et [SWAP_MARGIN]) : un mot encore en cours de frappe garde sa complétion (« qanct »
+        // -> « sanctionnés »).
+        fun outranks(candidate: String, completion: String?) =
+            completion == null || likelihood(candidate, previousWord) >= likelihood(completion, previousWord) + SWAP_MARGIN
         if (correction != null) {
+            val third = runnerUp?.takeIf { !it.equals(correction, ignoreCase = true) && outranks(it, completions.firstOrNull()) }
             return listOf(
                 WordSuggestion(typed, WordSuggestion.Kind.TYPED),
                 WordSuggestion(correction, WordSuggestion.Kind.AUTOCORRECTION),
-                completion(0),
+                third?.let { WordSuggestion(it, WordSuggestion.Kind.COMPLETION) } ?: completion(0),
             )
         }
+        if (proposed != null) {
+            val others = completions.filterNot { it.equals(proposed, ignoreCase = true) }
+            if (outranks(proposed, others.getOrNull(2))) {
+                return listOf(
+                    others.getOrNull(0)?.let { WordSuggestion(it, WordSuggestion.Kind.COMPLETION) },
+                    WordSuggestion(proposed, WordSuggestion.Kind.COMPLETION),
+                    others.getOrNull(1)?.let { WordSuggestion(it, WordSuggestion.Kind.COMPLETION) },
+                )
+            }
+        }
         return List(Dictionary.SUGGESTION_LIMIT) { completion(it) }
+    }
+
+    /**
+     * Probabilité d'un mot de la bande après [previousWord], en logarithme : ln(fréquence) + ce qu'en disent les bigrammes livrés
+     * (voir [NgramModel.bonus]), soit ln P(mot | mot précédent) à une constante près. Un mot absent des listes (mot personnel, élision
+     * « l'ordinateur ») passe toujours devant : il n'a été proposé que parce qu'il correspond exactement à ce qui est tapé.
+     */
+    private fun likelihood(word: String, previousWord: String?): Double {
+        val key = word.lowercase()
+        val frequency = d.frequencies[key] ?: return Double.POSITIVE_INFINITY
+        val context = previousWord?.lowercase()?.takeIf { d.ngrams.contextCount(it) > 0 }
+        return ln(frequency.toDouble()) + (context?.let { d.ngrams.bonus(it, key) } ?: 0.0)
     }
 
     /**
@@ -147,9 +186,10 @@ internal class DictionarySuggestions(private val d: Dictionary) {
         typed: String,
         participle: ParticipleFix,
         personalWords: Collection<String>,
+        previousWord: String?,
     ): List<WordSuggestion?> {
         val form = WordForms.applyOriginalCasing(typed, participle.form)
-        val completions = completionsFor(typed, Dictionary.SUGGESTION_LIMIT, personalWords, participleKeys(participle).toList())
+        val completions = completionsFor(typed, Dictionary.SUGGESTION_LIMIT, personalWords, participleKeys(participle).toList(), previousWord)
         fun completion(index: Int) = completions.getOrNull(index)?.let { WordSuggestion(it, WordSuggestion.Kind.COMPLETION) }
         return if (participle.automatic) {
             listOf(
@@ -247,7 +287,8 @@ internal class DictionarySuggestions(private val d: Dictionary) {
     }
 
     /**
-     * Au plus [limit] complétions de [typed] : mots personnels d'abord, puis mots du dictionnaire.
+     * Au plus [limit] complétions de [typed] : mots personnels d'abord, puis mots du dictionnaire, classés d'après le mot précédent
+     * [previousWord] s'il est connu des bigrammes (voir [Dictionary.contextualCompletions]).
      * Ni le mot tapé ni [exclude] (la correction ou le participe, déjà proposés à part) n'y figurent.
      */
     private fun completionsFor(
@@ -255,6 +296,7 @@ internal class DictionarySuggestions(private val d: Dictionary) {
         limit: Int,
         personalWords: Collection<String>,
         exclude: Collection<String>,
+        previousWord: String? = null,
     ): List<String> {
         val lower = typed.lowercase()
         val result = ArrayList<String>(limit)
@@ -292,7 +334,7 @@ internal class DictionarySuggestions(private val d: Dictionary) {
             for (variant in d.accentVariants(lower)) offer(WordForms.applyOriginalCasing(typed, variant), variant)
         }
         if (result.size < limit) {
-            for (word in d.topCompletions(lower, limit + 1)) offer(WordForms.applyOriginalCasing(typed, word), word)
+            for (word in d.contextualCompletions(lower, limit + 1, previousWord)) offer(WordForms.applyOriginalCasing(typed, word), word)
         }
         // Point 5 : emplacements encore libres, faute dans le début tapé (« aujoudr » -> « aujourd'hui ») : complétions à une erreur près.
         if (result.size < limit && !hasElision && lower.all { it.isLetter() }) {
@@ -311,5 +353,16 @@ internal class DictionarySuggestions(private val d: Dictionary) {
             }
         }
         return result
+    }
+
+    private companion object {
+        /**
+         * Avance (en ln, soit environ 2,7 fois plus probable) qu'il faut à une correction proposée ou au candidat suivant pour prendre la
+         * place d'une complétion. Réglé sur le banc (03/12/2026, fr, en, sv, da, nb) : sans avance, la complétion malgré une faute au
+         * début reculait (sv 85,2 -> 84,6 %, en 93,9 -> 93,1 %) ; avec 1, elle ne recule dans aucune langue et la bande rattrape encore
+         * 45 à 50 % des fautes mal ou non corrigées (29 à 39 % sans proposition ni candidat suivant) ; au-delà, le rattrapage
+         * baisse sans rien gagner.
+         */
+        const val SWAP_MARGIN = 1.0
     }
 }

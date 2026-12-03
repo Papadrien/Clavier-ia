@@ -25,7 +25,9 @@ internal class CandidateContest(
         private set
     private var bestScore: Double = Double.NEGATIVE_INFINITY
 
-    private var second: String? = null
+    /** Le suivant du meilleur candidat (null s'il n'y en a pas) : proposé dans la bande à côté de la correction. */
+    var second: String? = null
+        private set
     private var secondDistance: Int = Int.MAX_VALUE
     private var secondScore: Double = Double.NEGATIVE_INFINITY
 

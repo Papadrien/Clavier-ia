@@ -4,26 +4,42 @@ package fr.junade.taipo.dictionary
  * Règle de flexion régulière : forme = radical + [suffix] ; mot de base = radical + [baseEnding]
  * (ex. « chevaux » = « cheval » sans « al » + « aux » : `InflectionRule("aux", "al")`).
  *
+ * [afterEndings] : terminaisons que doit avoir le mot de base pour que la règle s'applique (vide : toutes). Le pluriel en « x »
+ * du français ne suit que « au », « eu », « ou » (« bijoux », « jeux ») : « avecx » n'est pas un pluriel de « avec ».
+ *
  * Logique pure (sans dépendance Android), testable en JVM.
  */
-data class InflectionRule(val suffix: String, val baseEnding: String = "") {
+data class InflectionRule(val suffix: String, val baseEnding: String = "", val afterEndings: List<String> = emptyList()) {
 
     /** Mot de base probable de [form], ou null si la règle ne s'applique pas. */
     fun baseOf(form: String): String? {
         if (!form.endsWith(suffix)) return null
         val base = form.substring(0, form.length - suffix.length) + baseEnding
-        return if (base.length >= MIN_BASE_LENGTH) base else null
+        return base.takeIf { it.length >= MIN_BASE_LENGTH && accepts(it) }
     }
 
     /** Forme fléchie de [base], ou null si la règle ne s'applique pas. */
     fun formOf(base: String): String? {
-        if (!base.endsWith(baseEnding)) return null
+        if (!base.endsWith(baseEnding) || !accepts(base)) return null
         return base.substring(0, base.length - baseEnding.length) + suffix
+    }
+
+    /**
+     * Vrai si [base] peut prendre ce suffixe. Un mot déjà terminé par s, x ou z ne prend jamais de « s » ni de « x » de pluriel
+     * (« nous », « dans », « moins » sont invariables ; l'anglais et l'espagnol passent par « es ») : « nouss », « danss », « moinss »
+     * sont des lettres doublées par erreur, pas des pluriels (rapport Taipo / Gboard du 03/12/2026).
+     */
+    private fun accepts(base: String): Boolean {
+        if (baseEnding.isEmpty() && (suffix == "s" || suffix == "x") && base.last() in INVARIABLE_ENDINGS) return false
+        return afterEndings.isEmpty() || afterEndings.any { base.endsWith(it) }
     }
 
     private companion object {
         /** Un mot de base plus court est trop ambigu (« as » ne vient pas de « a »). */
         const val MIN_BASE_LENGTH = 3
+
+        /** Dernières lettres d'un mot qui ne prend pas de « s » ni de « x » de pluriel. */
+        const val INVARIABLE_ENDINGS = "sxzß"
     }
 }
 
@@ -92,12 +108,12 @@ class InflectionRules(
 
         /**
          * Pluriels (s, x, aux). Pas de règle « es » : « durees » s'y lirait comme « dure » + « es »
-         * (mot valide) et ne serait plus corrigé en « durées ».
+         * (mot valide) et ne serait plus corrigé en « durées ». Le « x » ne suit que « au », « eu », « ou » (« jeux », « bijoux »).
          */
         val FRENCH = InflectionRules(
             listOf(
                 InflectionRule("s"),
-                InflectionRule("x"),
+                InflectionRule("x", afterEndings = listOf("au", "eu", "ou", "œu")),
                 InflectionRule("aux", "al"),
             ),
         )

@@ -22,6 +22,9 @@ appris : ni habitudes, ni dictionnaire personnel. Tirages reproductibles (graine
 | `longues.<jeu>.deux/trois.ok / wrong` | mots de 8 lettres ou plus abîmés par 2 ou 3 erreurs aléatoires : bien rétablis / remplacés par un autre mot (hors totaux `typos.*`) | `ok` plus haut, `wrong` plus bas |
 | `inconnus.<jeu>.faux` | mots courants retirés des listes puis tapés (imitent prénoms, argot, termes techniques) et remplacés par un autre mot | plus bas = mieux ; borne pessimiste, à lire d'une phase à l'autre |
 | `accentfaute.<jeu>.ok / wrong` | mot accentué tapé sans ses accents ET avec une faute de frappe (« delws » pour « děláš »), 1 000 tirages, hors des totaux `typos.*` (19/11/2026) | `ok` plus haut, `wrong` plus bas |
+| `bande.typos.<jeu>.rattrapage.ok` | fautes de `typos.*` mal ou non corrigées dont le bon mot est quand même dans la bande juste avant l'espace (03/12/2026) | plus haut = mieux |
+| `bande.fautes.ok`, `bande.fautes.rattrapage.ok` | fautes des phrases mises de côté : bon mot dans la bande avant l'espace ; et, parmi celles mal ou non corrigées, part que la bande rattrape (03/12/2026) | plus haut = mieux |
+| `prediction.motSuivant.ok` | mots de 6 lettres et plus des phrases mises de côté proposés après l'espace qui les précède, avant toute lettre, sans habitudes (bigrammes livrés, 03/12/2026) | plus haut = mieux |
 
 Deux jeux de mots : **courants** (tirés au prorata de la fréquence : ce que l'on tape vraiment) et **varies** (tirés
 uniformément parmi les mots proposables : plus difficile). Le temps de `correctionFor` est affiché (p50, p95, p99, max) mais
@@ -667,3 +670,52 @@ et une touche éloignée (20). Une inversion avec un accent oublié (« peice »
 
 Banc (sans habitudes) : seul `accentfaute` bouge, fr 56,7 -> 57,0 (courants) et 68,5 -> 69,4 (variés), gains semblables en pt et
 de ; es `accentfaute.courants.wrong` 48,1 -> 48,2 (référence es régénérée). Habitudes : `HabitPlausibilityTest`.
+
+## Bande, complétion et mot suivant : suites du comparatif avec Gboard (03/12/2026)
+
+Le banc français rejoué sur Gboard (téléphone réel, mêmes cas) montrait que Gboard corrige moins que Taipo mais rattrape mieux par
+sa bande : quand il ne corrige pas, le bon mot est au centre de sa bande 8 fois sur 10 ; Taipo ne montrait que des complétions du
+début tapé (« nouss » -> pousse, pousser, poussé). Il complétait aussi plus tôt (2 lettres en médiane contre 4) et proposait un mot
+suivant sans rien avoir appris. Changements :
+
+- **Lettre en trop après un s, x ou z** (`InflectionRule`) : « nouss », « danss », « moinss » étaient lus comme des pluriels de mots
+  connus, donc jamais corrigés. Un mot terminé par s, x ou z ne prend plus de « s » ni de « x » de pluriel, et le pluriel en « x » du
+  français ne suit que « au », « eu », « ou », « œu » (« avecx » n'est plus un pluriel). Corrige aussi « detailss » -> « détailss ».
+  Test modifié : `InflectionRulesTest` lisait « less » comme « les » + « s ».
+- **Correction proposée** (`Dictionary.correctionOrProposalFor`) : quand la décision de déclenchement écarte le meilleur candidat
+  (marge trop faible, mot court à deux erreurs sans contexte, nom propre probable), il est montré au centre de la bande en simple
+  suggestion, à toucher, comme le participe non automatique. Rien ne change à l'espace.
+- **Candidat suivant** : à côté d'une correction appliquée d'un mot qui ne commence aucun mot connu, la case de droite montre le
+  candidat suivant (« soint » -> [soint, **sont**, soient]) au lieu d'une complétion du mot fautif.
+- **Arbitrage** (`DictionarySuggestions.SWAP_MARGIN`) : la correction proposée et le candidat suivant ne prennent la place d'une
+  complétion que s'ils sont au moins e fois plus probables qu'elle après le mot précédent (ln fréquence + bigrammes). Sans cette avance,
+  la complétion malgré une faute au début reculait en suédois, danois, norvégien et anglais (un mot encore en cours de frappe perdait sa
+  complétion).
+- **Complétions selon le mot précédent** (`Dictionary.contextualCompletions`) : les 40 complétions les plus fréquentes sont reclassées
+  par ln(fréquence) + bonus des bigrammes livrés. « J'ai ap » propose « appris » avant « après ».
+- **Mot suivant sans habitudes** (`Dictionary.predictionsAfter`, `NextWordSlots`) : après une espace, les emplacements que les
+  habitudes laissent libres reçoivent les mots qui suivent le plus souvent le mot précédent d'après les bigrammes (parmi les 3 000 mots
+  les plus fréquents, au moins 2 paires vues). Rien n'est appris : proposé aussi en navigation privée, comme les complétions. Calculé
+  hors du thread principal (0,8 ms par appel sur un Mac), gardé pour les 64 derniers contextes.
+
+Banc avant -> après (références régénérées pour les 15 langues ; celles du danois, du norvégien, du suédois, du finnois et du portugais
+n'avaient pas enregistré des gains antérieurs de develop) :
+
+| Mesure | fr | en | es | pt | it | sv | da | nb |
+|---|---|---|---|---|---|---|---|---|
+| `typos.courants.ok` | 93,34 -> 94,50 | 93,12 -> 93,63 | 93,33 -> 93,95 | 93,80 -> 94,57 | = | = | = | = |
+| `typos.courants.doublon.ok` | 90,7 -> 96,5 | 92,5 -> 95,3 | 94,2 -> 97,3 | 92,9 -> 97,0 | = | = | = | = |
+| `heldout.fautes.ok` | 93,68 -> 94,93 | 95,19 -> 95,49 | – | 95,82 -> 96,39 | = | = | = | = |
+| `bande.typos.courants.rattrapage.ok` | 35,8 -> 47,3 | 29,1 -> 44,8 | 35,5 -> 51,2 | 36,8 -> 57,1 | 36,5 -> 49,4 | 37,9 -> 47,1 | 32,2 -> 47,2 | 29,1 -> 49,5 |
+| `bande.fautes.rattrapage.ok` | 23,7 -> 33,9 | 22,7 -> 42,8 | – | 27,1 -> 47,4 | 37,1 -> 55,1 | 15,0 -> 41,8 | 20,5 -> 42,4 | 29,2 -> 52,1 |
+| `completion.frappesEconomisees.ok` | 43,4 -> 61,0 | 47,0 -> 60,4 | – | 41,4 -> 56,7 | 43,8 -> 60,3 | 44,1 -> 54,5 | 45,9 -> 55,4 | 41,2 -> 47,1 |
+| `completion.fautes.ok` | 87,5 -> 90,6 | 93,85 -> 93,85 | – | 86,1 -> 88,6 | 90,3 -> 92,8 | 85,2 -> 86,1 | 80,2 -> 82,6 | 73,4 -> 74,1 |
+| `prediction.motSuivant.ok` | 0 -> 4,0 | 0 -> 3,3 | – | 0 -> 3,4 | 0 -> 6,0 | 0 -> 5,5 | 0 -> 3,0 | 0 -> 2,2 |
+
+Les autres langues gagnent de même (complétion pl 34 -> 44 %, fi 33 -> 41 %, ro 42 -> 50 % ; rattrapage de la bande +9 à +28
+points). Mots justes, phrases justes et cas de contexte inchangés dans toutes les langues. Seul recul : `accentfaute.varies.wrong` en
+anglais, 85,2 -> 85,3 (un cas sur 1 000 : un mot terminé par « ss » n'est plus pris pour un pluriel valide et reçoit une correction).
+
+Non fait : préférer la forme accentuée quand un accent oublié s'ajoute à une faute (« paarle » : « parle » ou « parlé » ?), ambigu sans
+la phrase ; la position du doigt sur la touche (Gboard corrige 41 % des mots isolés avec des appuis réalistes, 26 % au centre exact),
+qui demande de transmettre les coordonnées de l'appui au correcteur.
