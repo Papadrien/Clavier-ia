@@ -15,7 +15,7 @@ class StripProposalTest {
     private val ngrams = NgramModel.parse(
         sequenceOf(
             "je 1000", "il 1000", "ai 1000", "suis 10", "suit 10",
-            "je suis 400", "je ne 300", "je me 100", "je te 2", "il suit 50", "ai appris 60",
+            "je suis 400", "je ne 300", "je me 100", "je te 1", "il suit 50", "ai appris 60",
         ),
     )
 
@@ -77,7 +77,7 @@ class StripProposalTest {
     fun `les mots suivants viennent des bigrammes livres`() {
         assertEquals(listOf("suis", "ne", "me"), dictionary.predictionsAfter("je"))
         assertEquals(listOf("suis", "ne"), dictionary.predictionsAfter("Je", count = 2))
-        // « je te » n'est vu que 2 fois : trop peu pour être prédit.
+        // « je te » n'est vu qu'une fois : trop peu pour être prédit.
         assertTrue("te" !in dictionary.predictionsAfter("je", count = 5))
         assertTrue(dictionary.predictionsAfter("inconnu").isEmpty())
         assertTrue(dictionary.predictionsAfter("je", count = 0).isEmpty())
