@@ -70,6 +70,20 @@ completion.fautes.ok=93.85
 prediction.motSuivant.ok=3.31
 heldout.justes.faux=0.01
 heldout.justes.restaure=0.0
+frappe.courants.sansPosition.ok=89.25
+frappe.courants.sansPosition.missed=6.05
+frappe.courants.sansPosition.wrong=4.7
+frappe.courants.ok=89.65
+frappe.courants.missed=5.7
+frappe.courants.wrong=4.65
+frappe.courants.surMotValide=5.48
+frappe.varies.sansPosition.ok=90.05
+frappe.varies.sansPosition.missed=4.9
+frappe.varies.sansPosition.wrong=5.05
+frappe.varies.ok=91.55
+frappe.varies.missed=4.4
+frappe.varies.wrong=4.05
+frappe.varies.surMotValide=2.53
 [failing-cases]
 to-too	Its to early to tell.
 then-than	I would rather walk then drive.

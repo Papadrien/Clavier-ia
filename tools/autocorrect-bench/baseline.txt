@@ -74,6 +74,20 @@ completion.fautes.ok=90.63
 prediction.motSuivant.ok=4.02
 heldout.justes.faux=0.18
 heldout.justes.restaure=0.14
+frappe.courants.sansPosition.ok=89.75
+frappe.courants.sansPosition.missed=5.65
+frappe.courants.sansPosition.wrong=4.6
+frappe.courants.ok=90.3
+frappe.courants.missed=4.9
+frappe.courants.wrong=4.8
+frappe.courants.surMotValide=3.19
+frappe.varies.sansPosition.ok=91.8
+frappe.varies.sansPosition.missed=2.85
+frappe.varies.sansPosition.wrong=5.35
+frappe.varies.ok=92.85
+frappe.varies.missed=2.1
+frappe.varies.wrong=5.05
+frappe.varies.surMotValide=1.14
 [failing-cases]
 ou-où	Un dépôt ou seul moi j'ai accès.
 la-là	Passe par la.

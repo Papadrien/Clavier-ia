@@ -68,6 +68,20 @@ completion.fautes.ok=92.82
 prediction.motSuivant.ok=6.02
 heldout.justes.faux=0.01
 heldout.justes.restaure=0.0
+frappe.courants.sansPosition.ok=91.1
+frappe.courants.sansPosition.missed=4.65
+frappe.courants.sansPosition.wrong=4.25
+frappe.courants.ok=92.8
+frappe.courants.missed=3.9
+frappe.courants.wrong=3.3
+frappe.courants.surMotValide=5.97
+frappe.varies.sansPosition.ok=92.8
+frappe.varies.sansPosition.missed=3.3
+frappe.varies.sansPosition.wrong=3.9
+frappe.varies.ok=94.65
+frappe.varies.missed=2.55
+frappe.varies.wrong=2.8
+frappe.varies.surMotValide=3.1
 [failing-cases]
 accenti	La citta e bella.
 accenti	Pero non ho tempo.

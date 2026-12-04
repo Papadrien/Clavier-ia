@@ -148,7 +148,10 @@ class TaipoIme : InputMethodService() {
         override fun onGesture(
             path: List<fr.junade.taipo.dictionary.GestureDecoder.Point>,
             keys: Map<Char, fr.junade.taipo.dictionary.GestureDecoder.Point>,
-        ) = this@TaipoIme.swipeTyping.onGesture(path, keys)
+        ) {
+            suggestions.forgetKeyTouches() // mot glissé : aucune position d'appui par lettre
+            this@TaipoIme.swipeTyping.onGesture(path, keys)
+        }
         override fun onGlobeSelected() = this@TaipoIme.languages.onGlobeSelected()
         override fun onOneHandedToggled() = this@TaipoIme.oneHanded.toggle()
         override fun onOneHandedSideSwitched() = this@TaipoIme.oneHanded.switchSide()
@@ -476,6 +479,7 @@ class TaipoIme : InputMethodService() {
         // Champ (re)lancé : le texte a pu changer ; la sélection initiale donnée par l'éditeur sert de point de départ.
         inputTextCache.reset(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
         autocorrections.onCursorPlaced() // nouveau champ : aucun mot en cours de frappe
+        suggestions.forgetKeyTouches()
     }
 
     override fun onCreate() {
@@ -842,6 +846,8 @@ class TaipoIme : InputMethodService() {
         messagePopup.dismissBannerOnKey() // un message d'information s'efface à la frappe suivante (une astuce reste)
         if (keySoundEnabled) keySounds.play(KeySound.forAction(key.action))
         suggestions.markTyping() // le curseur qui bouge ensuite suit la frappe (suggestions de complétion)
+        // Position de l'appui dans sa touche, pour l'autocorrection du mot en cours (zones fixes, comme Gboard).
+        suggestions.recordKeyTouch(key.action, keyboardView.lastKeyTouch, keyboardView.rowHeightInKeyWidths)
         clearHighlightIfNeeded()
         // Astuces : ⌫ appuyé plusieurs fois de suite (effacer des mots en glissant), chiffre tapé depuis les symboles.
         val action = key.action

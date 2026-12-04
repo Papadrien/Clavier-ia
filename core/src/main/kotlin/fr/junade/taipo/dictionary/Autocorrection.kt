@@ -19,6 +19,7 @@ object Autocorrection {
      * [habitsFor] : les habitudes pour le dernier mot du texte qu'on lui passe (null : apprentissage désactivé ou interdit).
      * [stats] (phase 6, debug seulement : null sinon) : reçoit les décisions et la durée du calcul, sans jamais changer le
      * résultat ni retenir de texte (voir [AutocorrectStats]).
+     * [touches] : position des appuis du dernier mot dans leurs touches, si elle est connue (voir [TypedTouches]).
      */
     @Suppress("LongParameterList")
     fun correctedText(
@@ -31,6 +32,7 @@ object Autocorrection {
         habitsFor: (String) -> HabitContext?,
         stats: AutocorrectStats? = null,
         language: KeyboardLanguage = KeyboardLanguage.FR,
+        touches: TypedTouches? = null,
     ): String {
         val word = WordText.trailingWord(textBeforeCursor)
         if (word.isEmpty()) return textBeforeCursor
@@ -40,8 +42,14 @@ object Autocorrection {
         // Une correction refusée deux fois est déjà écartée par le dictionnaire (voir [Dictionary.correctionFor]).
         // Mot précédent (point 1, bigrammes) : la bande de suggestions le passe aussi, pour montrer en gras ce qui sera appliqué.
         val previousWord = NgramModel.previousWordOf(textBeforeCursor.dropLast(word.length))
-        val dictionaryFix = dictionary.correctionFor(word, personalWords = personalWords, habits = habits, trace = trace, previousWord = previousWord)
-            ?.takeIf { it != word }
+        val dictionaryFix = dictionary.correctionFor(
+            word,
+            personalWords = personalWords,
+            habits = habits,
+            trace = trace,
+            previousWord = previousWord,
+            touches = touches,
+        )?.takeIf { it != word }
         var result = if (dictionaryFix != null) textBeforeCursor.dropLast(word.length) + dictionaryFix else textBeforeCursor
         var contextApplied = false
         if (contextual) {

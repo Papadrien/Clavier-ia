@@ -63,6 +63,20 @@ contexte.mal-Mal.ok=100.0
 contexte.tageszeit.ok=100.0
 contexte.tippfehler.ok=93.33
 contexte.total.ok=91.45
+frappe.courants.sansPosition.ok=91.6
+frappe.courants.sansPosition.missed=1.45
+frappe.courants.sansPosition.wrong=6.95
+frappe.courants.ok=92.1
+frappe.courants.missed=1.45
+frappe.courants.wrong=6.45
+frappe.courants.surMotValide=4.76
+frappe.varies.sansPosition.ok=93.1
+frappe.varies.sansPosition.missed=2.85
+frappe.varies.sansPosition.wrong=4.05
+frappe.varies.ok=93.7
+frappe.varies.missed=2.85
+frappe.varies.wrong=3.45
+frappe.varies.surMotValide=1.19
 [failing-cases]
 umlaut	Ich mochte ein Glas Wasser.
 eszett	Er ist grosser als ich.

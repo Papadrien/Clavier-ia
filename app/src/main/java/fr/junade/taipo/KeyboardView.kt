@@ -17,6 +17,7 @@ import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import fr.junade.taipo.dictionary.GestureDecoder
+import fr.junade.taipo.dictionary.TypedTouches
 import kotlin.math.roundToInt
 
 @SuppressLint("ViewConstructor")
@@ -1102,7 +1103,7 @@ class KeyboardView(context: Context) : View(context) {
         }
         // Un glissement vers le bas trop court sur une touche du haut saisit sa lettre, même levé sur la rangée du dessous.
         if (key != null && (keyAt(x, y) == key || keptKey)) {
-            deliverKey(key, repeat = false)
+            deliverKey(key, repeat = false, touch = touchOffset(key))
         }
         invalidate()
     }
@@ -1123,10 +1124,41 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
+    /**
+     * Position de l'appui qui a saisi la dernière touche, par rapport au centre de cette touche (voir [TypedTouches]) : lue par
+     * l'écouteur pendant [OnKeyListener.onKey], null pour une touche saisie autrement que par un simple appui (bulle, appui
+     * long, répétition, glissement). Comme Gboard : les zones de touche restent fixes, l'autocorrection sait où le doigt est tombé.
+     */
+    var lastKeyTouch: TypedTouches.Offset? = null
+        private set
+
+    /** Hauteur d'une rangée de touches, en largeurs de touche de lettre (place les rangées pour [TypedTouches]). */
+    val rowHeightInKeyWidths: Float
+        get() {
+            val unit = keyboardWidth().widthPx / layout.referenceUnits
+            val rowHeight = usableHeightPx() / layout.rows.size.coerceAtLeast(1)
+            return if (unit > 0f) rowHeight / unit else 0f
+        }
+
+    /** Écart de l'appui (là où le doigt s'est posé) au centre de [key], en largeurs de touche ; null hors d'une lettre. */
+    private fun touchOffset(key: Key): TypedTouches.Offset? {
+        val char = (key.action as? KeyAction.TypeChar)?.char ?: return null
+        if (!char.isLetter()) return null
+        val unit = keyboardWidth().widthPx / layout.referenceUnits
+        val bounds = keyBounds(key) ?: return null
+        if (unit <= 0f) return null
+        return TypedTouches.Offset((downX - bounds.centerX()) / unit, (downY - bounds.centerY()) / unit)
+    }
+
     /** Saisit [key] ; pour le retour arrière, lance aussi l'animation de l'icône (balancier). */
-    private fun deliverKey(key: Key, repeat: Boolean) {
+    private fun deliverKey(key: Key, repeat: Boolean, touch: TypedTouches.Offset? = null) {
         if (key.action is KeyAction.Shift) lastShiftTapNanos = System.nanoTime()
-        keyListener?.onKey(key)
+        lastKeyTouch = touch
+        try {
+            keyListener?.onKey(key)
+        } finally {
+            lastKeyTouch = null
+        }
         if (key.action !is KeyAction.Backspace) return
         backspaceAnimation.onKey(repeat)
         invalidate()
@@ -1207,7 +1239,6 @@ class KeyboardView(context: Context) : View(context) {
         val half = resources.getDimension(R.dimen.taipo_space_bar_length)
         return (bounds.width() / 2f - half - dp(SPACE_BAR_EDGE_MARGIN_DP)).coerceAtLeast(dp(SPACE_BAR_EDGE_MARGIN_DP))
     }
-
 
     /**
      * Mode une main : disposition des boutons dans la zone libre du mode actif (ou du dernier côté actif pendant que les boutons

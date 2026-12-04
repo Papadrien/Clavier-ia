@@ -14,6 +14,7 @@ import fr.junade.taipo.dictionary.DictionaryLoader
 import fr.junade.taipo.dictionary.HabitContext
 import fr.junade.taipo.dictionary.HabitSignals
 import fr.junade.taipo.dictionary.NgramModel
+import fr.junade.taipo.dictionary.TypedTouches
 import fr.junade.taipo.dictionary.WordSuggestion
 import fr.junade.taipo.dictionary.download.BigramDownloadWorker
 import fr.junade.taipo.dictionary.download.DictionaryDownloadScheduler
@@ -278,6 +279,26 @@ class SuggestionController(
     // Instant de la dernière touche du clavier : tant qu'elle est récente, le curseur « suit » la frappe ; sinon il a été posé.
     private var lastTypingAt = 0L
 
+    /**
+     * Position des derniers appuis dans leurs touches (04/12/2026, comme Gboard) : l'autocorrection et la bande la lisent pour
+     * le mot qui précède le curseur, s'il vient d'être tapé tel quel (voir [TouchTrail]).
+     */
+    private val touchTrail = TouchTrail()
+
+    /** Touche [action] saisie par un appui à [offset] du centre de sa touche (null : position inconnue), avant son traitement. */
+    fun recordKeyTouch(action: KeyAction, offset: TypedTouches.Offset?, rowHeightInKeyWidths: Float) {
+        when (action) {
+            is KeyAction.TypeChar ->
+                if (WordText.isWordChar(action.char)) touchTrail.typed(action.char, offset, rowHeightInKeyWidths) else touchTrail.boundary()
+            KeyAction.Backspace -> touchTrail.backspace()
+            KeyAction.Space, KeyAction.Enter -> touchTrail.boundary()
+            else -> Unit // Maj, changement de page, emoji... : le texte ne change pas
+        }
+    }
+
+    /** Texte changé autrement que par la frappe (nouveau champ, mot glissé) : les positions retenues ne valent plus. */
+    fun forgetKeyTouches() = touchTrail.clear()
+
     /** Une touche du clavier vient d'être pressée : le curseur qui bouge ensuite suit la frappe, il n'a pas été posé. */
     fun markTyping() {
         lastTypingAt = SystemClock.uptimeMillis()
@@ -383,6 +404,8 @@ class SuggestionController(
             val textUpToWord = textBeforeCursor.dropLast(WordText.trailingWord(textBeforeCursor).length) + typed
             // Mot précédent : le même que celui que lit l'autocorrection (Autocorrection.correctedText), pour que le gras soit ce qui sera appliqué.
             val previousWord = NgramModel.previousWordOf(textBeforeCursor.dropLast(WordText.trailingWord(textBeforeCursor).length))
+            // Position des appuis du mot en cours (lue ici, sur le thread principal) : la même que lira l'autocorrection.
+            val touches = if (placement) null else touchTrail.touchesFor(typed)
             val french = language == KeyboardLanguage.FR
             val truncated = textBeforeCursor.length >= TEXT_CONTEXT_LOOKBEHIND
             currentWordSuggestions = emptyList() // un appui sur un mot périmé est ignoré
@@ -425,6 +448,7 @@ class SuggestionController(
                             habits = habits,
                             participle = participle,
                             previousWord = previousWord,
+                            touches = touches,
                         )
                     }
                 }
@@ -747,6 +771,7 @@ class SuggestionController(
                 habitsFor = { habitContextFor(it) },
                 stats = autocorrectStats,
                 language = host.language(),
+                touches = touchTrail.touchesFor(word),
             )
         }
         logAutocorrectStats(force = false)

@@ -10,7 +10,4 @@
         <error line="206" column="161" source="standard:max-line-length" />
         <error line="222" column="161" source="standard:max-line-length" />
     </file>
-    <file name="core/src/test/kotlin/fr/junade/taipo/bench/AutocorrectBench.kt">
-        <error line="170" column="160" source="standard:max-line-length" />
-    </file>
 </baseline>
