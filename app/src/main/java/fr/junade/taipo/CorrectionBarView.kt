@@ -873,12 +873,10 @@ class CorrectionBarView(context: Context) : FrameLayout(context) {
             button.isEnabled = !blocked
             if (!BarReveal.isEntering(button)) button.alpha = generateRestingAlpha()
         }
-        // Bouton IA (ouvre le panneau) : jamais grisé, champ vide ou sensible compris ; le panneau grise lui-même les actions
-        // interdites dans un champ sensible (AiPanelController). Son opacité est rétablie ici à chaque rendu.
-        val aiButtons = listOf(menuActions.aiButton, normalActions.aiButton)
-        aiButtons.filterNot { BarReveal.isEntering(it) }.forEach { it.alpha = 1f }
         if (aiActionsAllowed) return
-        val restricted = listOf(voiceButton) + menuActions.views + normalActions.views - aiButtons.toSet()
+        // Bouton IA (ouvre le panneau) : jamais grisé, même dans un champ sensible ; le panneau grise lui-même les actions
+        // interdites (AiPanelController).
+        val restricted = listOf(voiceButton) + listOf(menuActions, normalActions).flatMap { it.views - it.aiButton }
         restricted.filterNot { BarReveal.isEntering(it) }.forEach { it.alpha = RESTRICTED_ALPHA }
     }
 
