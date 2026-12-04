@@ -24,6 +24,7 @@ import fr.junade.taipo.suggestion.EmailText
 import fr.junade.taipo.suggestion.EmojiSuggesterLoader
 import fr.junade.taipo.suggestion.NextWordModel
 import fr.junade.taipo.suggestion.NextWordProvider
+import fr.junade.taipo.suggestion.NextWordSlots
 import fr.junade.taipo.suggestion.WordText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -354,7 +355,8 @@ class SuggestionController(
      * Pendant la frappe d'un mot (le curseur suit une lettre, et la lettre suivante, s'il y en a une,
      * n'appartient pas au même mot), les mots sont ceux du dictionnaire (complétions, autocorrection).
      * Après une espace, ce sont les mots qui suivent le plus souvent ce qui précède, d'après les
-     * habitudes d'écriture apprises sur l'appareil (le dictionnaire reste fixe). L'emoji du dernier
+     * habitudes d'écriture apprises sur l'appareil, complétés par les bigrammes livrés avec le dictionnaire
+     * (le dictionnaire reste fixe). L'emoji du dernier
      * mot reste proposé après lui (story 1.16) ; à défaut, l'emoji qui suit habituellement ce contexte.
      */
     fun refresh(textBeforeCursor: String) {
@@ -477,6 +479,26 @@ class SuggestionController(
             val prediction = predictNext(textBeforeCursor, wordAfter)
             words = prediction.words.map { WordSuggestion(it, WordSuggestion.Kind.PREDICTION) }
             if (emoji == null) emoji = prediction.emoji
+            // Emplacements encore libres : mots qui suivent le plus souvent le mot précédent d'après les bigrammes du dictionnaire (rien
+            // d'appris : aussi en navigation privée, comme les complétions). Calculés hors du thread principal (quelques milliers de
+            // recherches), affichés à côté de ceux des habitudes, qui s'affichent tout de suite.
+            val dictionary = DictionaryLoader.peek(language)
+            val previous = if (wordAfter.isEmpty()) NgramModel.previousWordOf(textBeforeCursor) else null
+            if (dictionary != null && previous != null && prediction.words.size < SuggestionStripView.WORD_SLOT_COUNT) {
+                publishSuggestions(emoji, withEmail(words, emailSuggestion))
+                val learned = prediction.words
+                suggestionJob = scope.launch(suggestionDispatcher) {
+                    if (sequence != suggestionSequence) return@launch
+                    val fromDictionary = dictionary.predictionsAfter(previous, SuggestionStripView.WORD_SLOT_COUNT)
+                    if (fromDictionary.isEmpty()) return@launch
+                    val merged = NextWordSlots.merge(learned, fromDictionary, SuggestionStripView.WORD_SLOT_COUNT)
+                        .map { WordSuggestion(it, WordSuggestion.Kind.PREDICTION) }
+                    withContext(Dispatchers.Main) {
+                        if (sequence == suggestionSequence && promptActive == host.promptActive()) publishWords(withEmail(merged, emailSuggestion))
+                    }
+                }
+                return
+            }
         }
         publishSuggestions(emoji, withEmail(words, emailSuggestion))
     }

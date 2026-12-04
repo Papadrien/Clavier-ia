@@ -411,6 +411,7 @@ object AutocorrectBench {
             var missed = 0
             var wrong = 0
             var onValidWord = 0
+            var rescued = 0
             val wrongExamples = ArrayList<String>()
             for (kind in Kind.values()) {
                 if (kind in GERMAN_ONLY && profile.language != KeyboardLanguage.DE) continue
@@ -438,6 +439,7 @@ object AutocorrectBench {
                     val t0 = System.nanoTime()
                     val result = dictionary.correctionFor(typo)
                     timings += (System.nanoTime() - t0) / 1_000
+                    if (!sameWord(result, word) && stripShows(dictionary, typo, word, null)) rescued++
                     when {
                         sameWord(result, word) -> {
                             ok++
@@ -462,6 +464,8 @@ object AutocorrectBench {
             metrics["typos.$setName.missed"] = percent(missed, total)
             metrics["typos.$setName.wrong"] = percent(wrong, total)
             metrics["typos.$setName.surMotValide"] = percent(onValidWord, total + onValidWord)
+            // Rapport Taipo / Gboard du 03/12/2026 : quand la correction échoue, le bon mot est-il au moins dans la bande avant l'espace ?
+            metrics["bande.typos.$setName.rattrapage.ok"] = percent(rescued, missed + wrong)
             details += "Fautes tombant sur un mot valide ($setName) : $onValidWord, non comptées dans ok/missed/wrong (le dictionnaire ne peut pas les voir)."
             details += "Exemples de mauvaises corrections ($setName) :"
             details += wrongExamples
@@ -881,6 +885,8 @@ object AutocorrectBench {
         var missed = 0
         var okWithout = 0
         var onValid = 0
+        var inStrip = 0
+        var stripRescued = 0
         val examples = ArrayList<String>()
         for (sentence in sentences) {
             for ((original, previous) in wordsWithPrevious(sentence)) {
@@ -895,6 +901,10 @@ object AutocorrectBench {
                     continue
                 }
                 val result = dictionary.correctionFor(typo, previousWord = previous)
+                if (stripShows(dictionary, typo, word, previous)) {
+                    inStrip++
+                    if (result?.lowercase() != word) stripRescued++
+                }
                 // Le mot attendu est en minuscules (phrase passée en minuscules) : « Paul » pour « paul » est juste.
                 when {
                     result?.lowercase() == word -> ok++
@@ -913,6 +923,10 @@ object AutocorrectBench {
         metrics["heldout.fautes.missed"] = percent(missed, total)
         metrics["heldout.fautes.sansContexte.ok"] = percent(okWithout, total)
         metrics["heldout.fautes.surMotValide"] = percent(onValid, total + onValid)
+        // Bande juste avant l'espace (rapport Taipo / Gboard du 03/12/2026) : bon mot présent ; et, parmi les fautes mal ou non corrigées,
+        // part que la bande rattrape (une touche).
+        metrics["bande.fautes.ok"] = percent(inStrip, total)
+        metrics["bande.fautes.rattrapage.ok"] = percent(stripRescued, wrong + missed)
         details += "Phrases mises de côté : $total fautes en contexte, mauvaises corrections :"
         details += examples
 
@@ -972,6 +986,8 @@ object AutocorrectBench {
         var saved = 0
         var withTypo = 0
         var foundWithTypo = 0
+        var targets = 0
+        var predicted = 0
         val missedExamples = ArrayList<String>()
         val timings = ArrayList<Long>()
         fun firstShown(typed: String, word: String, previous: String): Int? {
@@ -988,6 +1004,8 @@ object AutocorrectBench {
                 val word = original.lowercase()
                 if (previous == null || word.length < COMPLETION_MIN_LENGTH || !word.all { it.isLetter() }) continue
                 letters += word.length
+                targets++
+                if (dictionary.predictionsAfter(previous).any { it.lowercase() == word }) predicted++
                 firstShown(word, word, previous)?.let { saved += word.length - it }
                 val i = random.nextInt(2)
                 val options = profile.proximity.neighborsOf(word[i]).filter { it.isLetter() }.sorted()
@@ -1005,6 +1023,8 @@ object AutocorrectBench {
         }
         metrics["completion.frappesEconomisees.ok"] = percent(saved, letters)
         metrics["completion.fautes.ok"] = percent(foundWithTypo, withTypo)
+        // Mot suivant proposé avant toute lettre, sans habitudes (bigrammes livrés : voir Dictionary.predictionsAfter).
+        metrics["prediction.motSuivant.ok"] = percent(predicted, targets)
         timings.sort()
         if (timings.isNotEmpty()) {
             details +=
@@ -1013,6 +1033,10 @@ object AutocorrectBench {
         details += "Complétion : mots jamais proposés malgré une faute au début :"
         details += missedExamples
     }
+
+    /** Vrai si [word] figure dans la bande affichée pour [typed] juste avant l'espace. */
+    private fun stripShows(dictionary: Dictionary, typed: String, word: String, previous: String?): Boolean =
+        dictionary.suggestionSlotsFor(typed, previousWord = previous).any { it != null && it.text.lowercase() == word.lowercase() }
 
     private fun dataLines(file: File): List<String> =
         file.readLines(Charsets.UTF_8).filter { it.isNotBlank() && !it.startsWith("#") }
