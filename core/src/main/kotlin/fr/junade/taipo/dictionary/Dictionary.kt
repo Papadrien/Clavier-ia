@@ -103,20 +103,6 @@ class Dictionary private constructor(
     // [RareWords]). Null quand tous les mots sont candidats.
     private val rareWords: RareWords? = RareWords.forCandidates(table, candidateMinFrequency, candidateWords)
 
-    /**
-     * Probabilité de la lettre suivante d'après le début du mot tapé (zones de frappe adaptatives), sur les candidats.
-     * Construit à la première demande (tri de la liste : quelques dizaines de millisecondes) : la première demande se fait
-     * en arrière-plan, avec le préchargement du dictionnaire, jamais sur le thread principal.
-     */
-    val nextLetterModel: NextLetterModel get() = nextLetterLazy.value
-
-    private val nextLetterLazy = lazy(LazyThreadSafetyMode.PUBLICATION) {
-        NextLetterModel.fromCandidates(candidateWords, candidateFrequencies)
-    }
-
-    /** Le modèle de la lettre suivante s'il est déjà construit, sinon null, sans jamais le construire : pour le thread principal. */
-    val nextLetterModelIfBuilt: NextLetterModel? get() = if (nextLetterLazy.isInitialized()) nextLetterLazy.value else null
-
     // Masque des lettres de chaque candidat (voir [letterMask]) : pré-filtre bon marché de la recherche par distance
     // d'édition. 8 octets par candidat (~400 Ko pour 50 000 mots).
     internal val candidateMasks: LongArray = LongArray(candidateWords.size) { letterMask(candidateWords[it]) }
@@ -307,7 +293,11 @@ class Dictionary private constructor(
      *
      * [trace] (phase 6) : si fourni, reçoit le chemin pris et la marge de la décision (voir [DecisionTrace]). Il ne change
      * jamais le résultat.
+     *
+     * [touches] (04/12/2026) : position des appuis de [word] dans leurs touches, s'ils sont connus ; départage les candidats
+     * d'après l'endroit où le doigt est tombé (voir [TypedTouches] et [KeyProximity.touchPenalty]). Ignoré pour un autre mot.
      */
+    @Suppress("LongParameterList")
     fun correctionFor(
         word: String,
         maxDistance: Int = 2,
@@ -315,7 +305,8 @@ class Dictionary private constructor(
         habits: HabitContext? = null,
         trace: DecisionTrace? = null,
         previousWord: String? = null,
-    ): String? = decide(word, maxDistance, personalWords, habits, trace, previousWord, proposal = null)
+        touches: TypedTouches? = null,
+    ): String? = decide(word, maxDistance, personalWords, habits, trace, previousWord, proposal = null, touches)
 
     /**
      * Correction de [word] (voir [correctionFor]) et, à défaut, correction à seulement **proposer** dans la bande (rapport Taipo / Gboard
@@ -329,9 +320,10 @@ class Dictionary private constructor(
         personalWords: Collection<String> = emptyList(),
         habits: HabitContext? = null,
         previousWord: String? = null,
+        touches: TypedTouches? = null,
     ): StripCorrection {
         val proposal = Proposal()
-        val correction = decide(word, 2, personalWords, habits, null, previousWord, proposal)
+        val correction = decide(word, 2, personalWords, habits, null, previousWord, proposal, touches)
         fun usable(candidate: String?) = candidate?.takeUnless { it.equals(word, ignoreCase = true) || habits?.isRefused(word, it) == true }
         if (correction != null) return StripCorrection(correction, null, usable(proposal.runnerUp)?.takeUnless { it.equals(correction, ignoreCase = true) })
         return StripCorrection(null, usable(proposal.word), null)
@@ -350,6 +342,7 @@ class Dictionary private constructor(
         var runnerUp: String? = null
     }
 
+    @Suppress("LongParameterList")
     private fun decide(
         word: String,
         maxDistance: Int,
@@ -358,8 +351,9 @@ class Dictionary private constructor(
         trace: DecisionTrace?,
         previousWord: String?,
         proposal: Proposal?,
+        touches: TypedTouches?,
     ): String? {
-        val correction = correctionWithoutNames(word, maxDistance, personalWords, habits, trace, previousWord, proposal)
+        val correction = correctionWithoutNames(word, maxDistance, personalWords, habits, trace, previousWord, proposal, touches)
         var result = properNameForm(word, correction, personalWords) ?: correction
         // Point 4 : « … avec Kubernets » : un mot inconnu à majuscule juste après un autre mot est sans doute un nom propre ; il n'est
         // remplacé que par un nom connu (« Adrein » -> « Adrien »), jamais par un mot courant.
@@ -445,6 +439,7 @@ class Dictionary private constructor(
         return applyOriginalCasing(word, contraction)
     }
 
+    @Suppress("LongParameterList")
     private fun correctionWithoutNames(
         word: String,
         maxDistance: Int,
@@ -453,6 +448,7 @@ class Dictionary private constructor(
         trace: DecisionTrace?,
         previousWord: String? = null,
         proposal: Proposal? = null,
+        touches: TypedTouches? = null,
     ): String? {
         if (word.length < MIN_WORD_LENGTH_FOR_CORRECTION) return null
         if (word.any { it.isDigit() }) return digitSlipCorrection(word)
@@ -508,7 +504,10 @@ class Dictionary private constructor(
         // Rien d'appris : aucun départage possible, on ne calcule rien (résultat identique à l'absence d'habitudes).
         val activeHabits = habits?.takeUnless { it.isInert() }
 
-        var contest = searchCandidates(lower, allowedDistance, personal, activeHabits, previousWord)
+        // Position des appuis (04/12/2026) : seulement si elle a été relevée pour ce mot-là, lettre par lettre.
+        val offsets = if (proximity.hasGeometry) touches?.offsetsFor(lower) else null
+        val placedTouches = offsets?.let { touches }
+        var contest = searchCandidates(lower, allowedDistance, personal, activeHabits, previousWord, placedTouches)
         // Accent oublié sur un mot rare (« sedentaire » -> « sédentaire ») : seulement si aucun mot proposable n'est à une seule
         // faute ; il passe alors devant un mot proposable plus éloigné (« dentaire », à deux fautes). Avant toute recherche, il
         // prenait la place de fautes de frappe de mots courants (banc d'autocorrection).
@@ -518,7 +517,7 @@ class Dictionary private constructor(
         // d'une marge forte (voir [CorrectionConfidence]). Pas si l'appelant a volontairement limité la distance.
         if (contest.best == null && maxDistance >= 2 && confidence.allowsThreeEditsFor(lower.length)) {
             trace?.threeEditsSearched = true
-            contest = searchCandidates(lower, confidence.longWordDistance, personal, activeHabits, previousWord)
+            contest = searchCandidates(lower, confidence.longWordDistance, personal, activeHabits, previousWord, placedTouches)
         }
 
         // Décision de déclenchement (phase 3) : le meilleur candidat ne s'applique que si sa marge sur le suivant atteint
@@ -598,12 +597,17 @@ class Dictionary private constructor(
         personal: Map<String, String>,
         activeHabits: HabitContext?,
         previousWord: String? = null,
+        touches: TypedTouches? = null,
     ): CandidateContest {
         // Sans géométrie de clavier, le coût de saisie vaut 0 : une erreur y compte alors comme une erreur quelconque (COST x 4).
         val penalty = confidence.distancePenalty?.let { if (proximity === KeyProximity.NONE) it + NO_PROXIMITY_EDIT_PENALTY else it }
         val contest = CandidateContest(penalty)
         // Point 1 (bigrammes) : le mot précédent départage les candidats, s'il est connu du modèle et que la langue lui donne un poids.
         val context = previousWord?.takeIf { confidence.contextWeight > 0.0 && ngrams.contextCount(it) > 0 }
+
+        // Position des appuis (04/12/2026) : écarts au centre des touches saisies, alignés sur [lower].
+        val offsets = touches?.offsetsFor(lower)
+        val rowHeight = touches?.rowHeight ?: 0f
 
         // Mot tapé sans aucun accent, dans une langue qui cherche sans accents : la distance se mesure sur la forme sans accents.
         val typedPlain = foldsAccentsInSearch && WordForms.foldAccents(lower) == lower
@@ -629,6 +633,8 @@ class Dictionary private constructor(
             // faute au clavier, inversion, fréquence). L'écart avec le suivant est la marge de confiance.
             var score = CandidateScore.of(frequency, cost, isSwap, isPersonal, habit)
             if (context != null) score += confidence.contextWeight * ngrams.bonus(context, candidate)
+            // Lettres remplacées que l'appui rend peu vraisemblables : un doigt posé en plein centre d'une touche l'a visée.
+            if (offsets != null) score -= CandidateScore.TOUCH * proximity.touchPenalty(lower, candidate, offsets, rowHeight)
             contest.offer(candidate, distance, score, cost, isSwap)
         }
 
@@ -682,7 +688,8 @@ class Dictionary private constructor(
         habits: HabitContext? = null,
         participle: ParticipleFix? = null,
         previousWord: String? = null,
-    ): List<WordSuggestion?> = suggestions.suggestionSlotsFor(typed, personalWords, habits, participle, previousWord)
+        touches: TypedTouches? = null,
+    ): List<WordSuggestion?> = suggestions.suggestionSlotsFor(typed, personalWords, habits, participle, previousWord, touches)
 
     /** Emplacements quand le curseur est posé sur un mot déjà écrit ([typed]) ; voir [DictionarySuggestions]. */
     fun placementSlotsFor(

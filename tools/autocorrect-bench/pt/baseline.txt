@@ -65,6 +65,20 @@ completion.fautes.ok=88.57
 prediction.motSuivant.ok=3.36
 heldout.justes.faux=0.01
 heldout.justes.restaure=0.01
+frappe.courants.sansPosition.ok=89.85
+frappe.courants.sansPosition.missed=6.35
+frappe.courants.sansPosition.wrong=3.8
+frappe.courants.ok=90.7
+frappe.courants.missed=5.75
+frappe.courants.wrong=3.55
+frappe.courants.surMotValide=4.08
+frappe.varies.sansPosition.ok=92.75
+frappe.varies.sansPosition.missed=3.15
+frappe.varies.sansPosition.wrong=4.1
+frappe.varies.ok=93.65
+frappe.varies.missed=2.65
+frappe.varies.wrong=3.7
+frappe.varies.surMotValide=1.09
 [failing-cases]
 erros	Até amanhá.
 [changed-sentences]

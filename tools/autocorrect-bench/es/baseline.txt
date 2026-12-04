@@ -58,6 +58,20 @@ contexte.soldadas.ok=85.71
 contexte.acentos.ok=100.0
 contexte.faltas.ok=100.0
 contexte.total.ok=98.73
+frappe.courants.sansPosition.ok=91.3
+frappe.courants.sansPosition.missed=3.8
+frappe.courants.sansPosition.wrong=4.9
+frappe.courants.ok=91.95
+frappe.courants.missed=2.9
+frappe.courants.wrong=5.15
+frappe.courants.surMotValide=3.1
+frappe.varies.sansPosition.ok=91.15
+frappe.varies.sansPosition.missed=3.6
+frappe.varies.sansPosition.wrong=5.25
+frappe.varies.ok=92.7
+frappe.varies.missed=2.7
+frappe.varies.wrong=4.6
+frappe.varies.surMotValide=0.94
 [failing-cases]
 soldadas	Osea no importa.
 [changed-sentences]

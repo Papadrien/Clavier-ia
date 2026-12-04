@@ -159,6 +159,8 @@
     <string name="keyboard_settings_height_extra_large">Très grande (120 %)</string>
     <string name="keyboard_settings_swipe_typing_switch">Saisie par glissement</string>
     <string name="keyboard_settings_swipe_typing_description">Glissez le doigt de lettre en lettre sans le lever : le mot s\'écrit quand vous le levez. Touchez une suggestion pour le changer ; ⌫ juste après efface le mot entier.</string>
+    <string name="keyboard_settings_touch_position_switch">Position dans la touche (debug)</string>
+    <string name="keyboard_settings_touch_position_description">Activé : l\'autocorrection tient compte de l\'endroit où le doigt tombe dans chaque touche. Désactivé : autocorrection d\'avant, pour comparer. Toujours actif en version publiée.</string>
     <string name="keyboard_settings_habits_switch">Apprendre de mes habitudes</string>
     <string name="keyboard_settings_habits_description">Le clavier retient vos corrections annulées et vos adresses e-mail, chiffrées, sur cet appareil seulement.</string>
     <string name="keyboard_settings_habits_clear">Effacer mes habitudes de correction</string>
@@ -623,10 +625,6 @@
     <string name="dictionary_failed_other">Le téléchargement a échoué. Réessayez.</string>
     <!-- Tip affiché à la place des suggestions après un chiffre saisi par appui long (rangée de chiffres désactivée) -->
     <string name="digit_swipe_tip">Plus rapide : glisser vers le bas sur la touche</string>
-    <string name="keyboard_settings_touch_title">Précision de frappe</string>
-    <string name="keyboard_settings_touch_switch">Zones de frappe adaptatives</string>
-    <string name="keyboard_settings_touch_description">Les lettres les plus probables deviennent un peu plus faciles à toucher. Calculé sur l\'appareil, rien n\'est conservé.</string>
-    <string name="keyboard_settings_touch_zones_debug">Afficher les zones de frappe (debug)</string>
 
     <!-- Écran « Langues » (piste C) : liste des langues, détail d'une langue (disposition, dictionnaire, retrait). -->
     <!-- Page « Thème » (lot T5) -->

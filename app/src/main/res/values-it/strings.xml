@@ -153,6 +153,8 @@
     <string name="keyboard_settings_height_extra_large">Molto grande (120%)</string>
     <string name="keyboard_settings_swipe_typing_switch">Scrittura a scorrimento</string>
     <string name="keyboard_settings_swipe_typing_description">Fai scorrere il dito da una lettera all\'altra senza sollevarlo: la parola viene scritta quando lo sollevi. Tocca un suggerimento per cambiarla; ⌫ subito dopo cancella l\'intera parola.</string>
+    <string name="keyboard_settings_touch_position_switch">Posizione nel tasto (debug)</string>
+    <string name="keyboard_settings_touch_position_description">Attivo: la correzione automatica tiene conto di dove cade il dito in ogni tasto. Disattivo: correzione di prima, per confrontare. Sempre attivo nella versione pubblicata.</string>
     <string name="keyboard_settings_habits_switch">Impara dalle mie abitudini</string>
     <string name="keyboard_settings_habits_description">La tastiera ricorda le correzioni che annulli e i tuoi indirizzi email, crittografati e solo su questo dispositivo.</string>
     <string name="keyboard_settings_habits_clear">Cancella le mie abitudini di correzione</string>
@@ -584,10 +586,6 @@
     <string name="dictionary_failed_system_stop">Android ha interrotto il download. Tocca Riprova.</string>
     <string name="dictionary_failed_other">Il download non è riuscito. Riprova.</string>
     <string name="digit_swipe_tip">Più veloce: scorri verso il basso sul tasto</string>
-    <string name="keyboard_settings_touch_title">Precisione di battitura</string>
-    <string name="keyboard_settings_touch_switch">Aree dei tasti adattive</string>
-    <string name="keyboard_settings_touch_description">Le lettere più probabili diventano un po\' più facili da toccare. Calcolato sul dispositivo, non viene conservato nulla.</string>
-    <string name="keyboard_settings_touch_zones_debug">Mostra le aree dei tasti (debug)</string>
     <string name="theme_title">Aspetto</string>
     <string name="theme_section_keyboard">Tastiera</string>
     <string name="theme_choice_system">Sistema</string>

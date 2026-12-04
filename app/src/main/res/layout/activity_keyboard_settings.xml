@@ -380,6 +380,31 @@
                 android:layout_height="wrap_content"
                 android:text="@string/keyboard_settings_swipe_typing_description" />
 
+            <!-- Builds debug seulement (04/12/2026) : couper la position des appuis dans les touches, pour comparer à l'usage.
+                 Masqué en release, où elle est toujours active (KeyboardPreferences.isTouchPositionEnabled). -->
+            <LinearLayout
+                android:id="@+id/group_touch_position_debug"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <View style="@style/TaipoSettingsCardDivider" />
+
+                <Switch
+                    android:id="@+id/switch_touch_position"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textStyle="bold"
+                    android:text="@string/keyboard_settings_touch_position_switch" />
+
+                <TextView
+                    style="@style/TaipoText.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/keyboard_settings_touch_position_description" />
+            </LinearLayout>
+
             <View style="@style/TaipoSettingsCardDivider" />
 
             <Switch
@@ -436,47 +461,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/keyboard_settings_screenshots_description" />
-        </LinearLayout>
-
-        <!-- Builds debug seulement : réglages en cours de validation (masqués en release par KeyboardSettingsActivity). -->
-        <LinearLayout
-            android:id="@+id/group_touch_precision"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView
-                style="@style/TaipoText.Section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/taipo_settings_gap_xl"
-                android:layout_marginBottom="@dimen/taipo_settings_gap_sm"
-                android:text="@string/keyboard_settings_touch_title" />
-
-            <LinearLayout
-                style="@style/TaipoSettingsCard">
-
-                <Switch
-                    android:id="@+id/switch_adaptive_touch"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textStyle="bold"
-                    android:text="@string/keyboard_settings_touch_switch" />
-
-                <TextView
-                    style="@style/TaipoText.Caption"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/keyboard_settings_touch_description" />
-
-                <Switch
-                    android:id="@+id/switch_touch_zones_debug"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textStyle="bold"
-                    android:text="@string/keyboard_settings_touch_zones_debug" />
-            </LinearLayout>
         </LinearLayout>
 
         <!-- Revue UX : le détail de ce que le clavier garde est dans la page Confidentialité (section 6) ; les données

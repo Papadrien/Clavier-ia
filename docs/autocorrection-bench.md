@@ -24,6 +24,7 @@ appris : ni habitudes, ni dictionnaire personnel. Tirages reproductibles (graine
 | `accentfaute.<jeu>.ok / wrong` | mot accentué tapé sans ses accents ET avec une faute de frappe (« delws » pour « děláš »), 1 000 tirages, hors des totaux `typos.*` (19/11/2026) | `ok` plus haut, `wrong` plus bas |
 | `bande.typos.<jeu>.rattrapage.ok` | fautes de `typos.*` mal ou non corrigées dont le bon mot est quand même dans la bande juste avant l'espace (03/12/2026) | plus haut = mieux |
 | `bande.fautes.ok`, `bande.fautes.rattrapage.ok` | fautes des phrases mises de côté : bon mot dans la bande avant l'espace ; et, parmi celles mal ou non corrigées, part que la bande rattrape (03/12/2026) | plus haut = mieux |
+| `frappe.<jeu>.ok / missed / wrong` | 2 000 mots tapés avec un doigt imprécis sur la disposition de la langue (appuis gaussiens autour du centre de la touche visée, dans les deux directions) dont au moins un appui tombe sur une autre touche, corrigés avec la position des appuis ; `frappe.<jeu>.sansPosition.*` : les mêmes, sans la position (04/12/2026) | `ok` plus haut, `wrong` plus bas |
 | `prediction.motSuivant.ok` | mots de 6 lettres et plus des phrases mises de côté proposés après l'espace qui les précède, avant toute lettre, sans habitudes (bigrammes livrés, 03/12/2026) | plus haut = mieux |
 
 Deux jeux de mots : **courants** (tirés au prorata de la fréquence : ce que l'on tape vraiment) et **varies** (tirés
@@ -719,3 +720,55 @@ anglais, 85,2 -> 85,3 (un cas sur 1 000 : un mot terminé par « ss » n'est plu
 Non fait : préférer la forme accentuée quand un accent oublié s'ajoute à une faute (« paarle » : « parle » ou « parlé » ?), ambigu sans
 la phrase ; la position du doigt sur la touche (Gboard corrige 41 % des mots isolés avec des appuis réalistes, 26 % au centre exact),
 qui demande de transmettre les coordonnées de l'appui au correcteur.
+
+## Position des appuis, comme Gboard (04/12/2026)
+
+Les zones de frappe adaptatives (agrandir la zone des lettres probables) sont retirées : chaque touche garde sa zone fixe. À la place,
+comme Gboard, le clavier retient où le doigt est tombé dans chaque touche (`KeyboardView.lastKeyTouch`, `TouchTrail`) et l'autocorrection
+en tient compte (`TypedTouches`, `KeyProximity.touchPenalty`) :
+
+- l'appui est un écart au centre de la touche saisie, horizontal et vertical, en largeurs de touche ; la hauteur d'une rangée (même
+  unité) place les rangées de la disposition réelle les unes par rapport aux autres (rangée de chiffres comprise) ;
+- pour chaque lettre qu'un candidat remplace, l'écart de log-vraisemblance entre sa touche et la touche saisie, avec un nuage d'appui
+  gaussien de même écart-type dans les deux directions (`KeyProximity.TOUCH_SIGMA` = 0,5 largeur de touche), est retranché du score
+  (`CandidateScore.TOUCH` = 1, l'unité de la fréquence). Un appui au bord de « e », côté « r », rend « r » presque gratuit ; vers le bas,
+  c'est « d » ; en plein centre, tout remplacement de « e » coûte ;
+- les lettres oubliées, en trop ou inversées ne changent pas (le coût d'édition les juge déjà) ; sans position (bulle, collage, mot
+  glissé, mot changé autrement que par la frappe), rien ne change. Une lettre qui a sa touche (å, ö, ñ) garde son centre.
+
+Banc : nouvelle mesure `frappe.*` (voir le tableau). Les appuis simulés ont un écart-type de 0,25 largeur de touche dans les deux
+directions, et des rangées 1,25 fois plus hautes que les touches ne sont larges (Taipo sur un téléphone de 411 dp). Toutes les autres
+mesures sont identiques à la référence précédente, dans les 15 langues.
+
+| Langue | `frappe.courants.ok` sans → avec position | `.wrong` | `frappe.varies.ok` | `.wrong` |
+|---|---|---|---|---|
+| fr | 89,75 → 90,30 | 4,60 → 4,80 | 91,80 → 92,85 | 5,35 → 5,05 |
+| en | 89,25 → 89,65 | 4,70 → 4,65 | 90,05 → 91,55 | 5,05 → 4,05 |
+| es | 91,30 → 91,95 | 4,90 → 5,15 | 91,15 → 92,70 | 5,25 → 4,60 |
+| de | 91,60 → 92,10 | 6,95 → 6,45 | 93,10 → 93,70 | 4,05 → 3,45 |
+| it | 91,10 → 92,80 | 4,25 → 3,30 | 92,80 → 94,65 | 3,90 → 2,80 |
+| pt | 89,85 → 90,70 | 3,80 → 3,55 | 92,75 → 93,65 | 4,10 → 3,70 |
+| nl | 91,10 → 91,95 | 4,40 → 4,15 | 92,45 → 93,70 | 3,95 → 3,90 |
+| pl | 94,60 → 95,15 | 2,20 → 2,25 | 93,50 → 94,90 | 3,00 → 2,50 |
+| ro | 86,95 → 88,05 | 7,35 → 7,55 | 88,75 → 90,35 | 6,30 → 6,25 |
+| cs | 91,95 → 92,60 | 4,05 → 4,00 | 93,40 → 94,30 | 3,20 → 3,15 |
+| hu | 93,35 → 94,30 | 3,25 → 3,20 | 93,75 → 94,70 | 2,55 → 2,40 |
+| sv | 89,65 → 91,20 | 5,00 → 4,70 | 89,60 → 92,00 | 5,55 → 4,25 |
+| da | 88,15 → 88,50 | 4,65 → 4,65 | 89,10 → 90,80 | 5,45 → 4,95 |
+| nb | 87,60 → 88,50 | 5,90 → 5,70 | 89,65 → 90,95 | 5,75 → 5,10 |
+| fi | 90,55 → 91,65 | 3,90 → 3,80 | 92,15 → 93,85 | 3,75 → 2,85 |
+
+Gain partout sur les bonnes corrections (+0,4 à +2,4 points). Les mauvaises corrections baissent presque partout ; elles montent un peu
+sur les mots courants en français, espagnol, polonais et roumain (+0,05 à +0,25 point) : des mots que la position fait corriger au lieu de
+les laisser, pas toujours vers le bon.
+
+Réglage de l'écart-type du modèle (français, 4 000 mots par jeu) : 0,25 dégrade (`courants.wrong` 4,75 → 6,05), 0,35 est neutre, 0,5 et
+0,8 gagnent ; 0,5 retenu (meilleur sur les mots variés). L'écart-type et le poids du score sont un seul et même réglage.
+
+Réglage : toujours active en release. Dans le build debug, l'interrupteur « Position dans la touche (debug) » (Paramètres du clavier >
+Saisie intelligente, actif par défaut) la coupe pour comparer les deux autocorrections à l'usage
+(`KeyboardPreferences.isTouchPositionEnabled`).
+
+Limites : les appuis simulés sont sans biais (le vrai pouce tombe souvent un peu bas ou de côté) ; un appui hors des rangées de lettres est
+ramené à la rangée la plus proche (pas d'espace ni de rangée de chiffres simulées) ; un appui sur Maj ou Effacer compte pour la lettre la
+plus proche. À valider sur appareil.

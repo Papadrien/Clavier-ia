@@ -65,11 +65,13 @@ internal class DictionarySuggestions(private val d: Dictionary) {
         habits: HabitContext? = null,
         participle: ParticipleFix? = null,
         previousWord: String? = null,
+        touches: TypedTouches? = null,
     ): List<WordSuggestion?> {
         val empty = List<WordSuggestion?>(Dictionary.SUGGESTION_LIMIT) { null }
         if (!isSuggestible(typed)) return empty
-        // Même règle que l'autocorrection : la tournure habituelle affichée en gras est celle qui sera appliquée.
-        val strip = d.correctionOrProposalFor(typed, personalWords, habits, previousWord)
+        // Même règle que l'autocorrection (position des appuis comprise) : la tournure habituelle affichée en gras est celle qui
+        // sera appliquée.
+        val strip = d.correctionOrProposalFor(typed, personalWords, habits, previousWord, touches)
         val correction = strip.correction ?: d.habitPhraseCorrectionFor(typed, personalWords, habits)
         // Mot valide qui suit un auxiliaire (« il a observe ») : le participe est proposé au centre.
         if (correction == null && participle != null) return participleSlots(typed, participle, personalWords, previousWord)

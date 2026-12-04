@@ -153,6 +153,8 @@
     <string name="keyboard_settings_height_extra_large">Extra groot (120%)</string>
     <string name="keyboard_settings_swipe_typing_switch">Typen door te vegen</string>
     <string name="keyboard_settings_swipe_typing_description">Veeg met je vinger van letter naar letter zonder hem op te tillen: het woord verschijnt als je loslaat. Tik op een suggestie om het te wisselen; ⌫ direct daarna wist het hele woord.</string>
+    <string name="keyboard_settings_touch_position_switch">Positie in de toets (debug)</string>
+    <string name="keyboard_settings_touch_position_description">Aan: autocorrectie houdt rekening met waar je vinger in elke toets landt. Uit: autocorrectie zoals voorheen, om te vergelijken. Altijd aan in de releaseversie.</string>
     <string name="keyboard_settings_habits_switch">Leren van mijn gewoonten</string>
     <string name="keyboard_settings_habits_description">Het toetsenbord onthoudt de correcties die je ongedaan maakt en je e-mailadressen, versleuteld en alleen op dit apparaat.</string>
     <string name="keyboard_settings_habits_clear">Mijn correctiegewoonten wissen</string>
@@ -580,10 +582,6 @@
     <string name="dictionary_failed_system_stop">Android heeft de download onderbroken. Tik op Opnieuw proberen.</string>
     <string name="dictionary_failed_other">De download is mislukt. Probeer het opnieuw.</string>
     <string name="digit_swipe_tip">Sneller: veeg omlaag over de toets</string>
-    <string name="keyboard_settings_touch_title">Typnauwkeurigheid</string>
-    <string name="keyboard_settings_touch_switch">Adaptieve toetsgebieden</string>
-    <string name="keyboard_settings_touch_description">De waarschijnlijkste letters worden iets makkelijker te raken. Berekend op het apparaat, er wordt niets bewaard.</string>
-    <string name="keyboard_settings_touch_zones_debug">Toetsgebieden tonen (debug)</string>
     <string name="theme_title">Weergave</string>
     <string name="theme_section_keyboard">Toetsenbord</string>
     <string name="theme_choice_system">Systeem</string>

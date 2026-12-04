@@ -2,7 +2,7 @@ package fr.junade.taipo
 
 /**
  * Forme des touches du clavier (page « Apparence », section « Forme des touches »). Ne change que le dessin des touches : la
- * disposition, les zones tactiles ([TouchTargets]) et les couleurs restent les mêmes. Arrondi, la forme d'origine, est la forme par
+ * disposition, les zones tactiles et les couleurs restent les mêmes. Arrondi, la forme d'origine, est la forme par
  * défaut ; les quatre formes simples sont gratuites, les cinq plus marquées sont réservées au pass premium ([requiresPremium]).
  *
  * Chaque forme est décrite par :

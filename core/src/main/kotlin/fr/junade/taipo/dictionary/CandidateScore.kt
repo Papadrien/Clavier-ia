@@ -34,6 +34,13 @@ internal object CandidateScore {
     /** Par unité de coût de saisie (voir [KeyProximity.editCost] : 2 = touche voisine, 4 = erreur quelconque). */
     const val COST = 10.0
 
+    /**
+     * Par unité d'invraisemblance des appuis ([KeyProximity.touchPenalty], en log-vraisemblance : la même unité que la
+     * fréquence). 1 : une lettre remplacée deux fois moins vraisemblable au vu de l'appui compte comme un mot deux fois moins
+     * fréquent (04/12/2026, réglé sur le banc `frappe.*`).
+     */
+    const val TOUCH = 1.0
+
     /** Bonus d'une inversion de deux lettres voisines (« teh » -> « the »). */
     const val SWAP = 4.0
 
