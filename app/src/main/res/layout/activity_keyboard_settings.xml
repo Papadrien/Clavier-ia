@@ -380,6 +380,31 @@
                 android:layout_height="wrap_content"
                 android:text="@string/keyboard_settings_swipe_typing_description" />
 
+            <!-- Builds debug seulement (04/12/2026) : couper la position des appuis dans les touches, pour comparer à l'usage.
+                 Masqué en release, où elle est toujours active (KeyboardPreferences.isTouchPositionEnabled). -->
+            <LinearLayout
+                android:id="@+id/group_touch_position_debug"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <View style="@style/TaipoSettingsCardDivider" />
+
+                <Switch
+                    android:id="@+id/switch_touch_position"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textStyle="bold"
+                    android:text="@string/keyboard_settings_touch_position_switch" />
+
+                <TextView
+                    style="@style/TaipoText.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/keyboard_settings_touch_position_description" />
+            </LinearLayout>
+
             <View style="@style/TaipoSettingsCardDivider" />
 
             <Switch

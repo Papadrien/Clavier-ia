@@ -445,6 +445,17 @@ class KeyboardPreferences(context: Context) {
      * se lever, le mot s'écrit au relâchement ([fr.junade.taipo.dictionary.GestureDecoder]). Désactivée par défaut, dans tous
      * les builds (décision du 19/11/2026) : l'utilisateur l'active dans les paramètres.
      */
+    /**
+     * Position des appuis dans les touches pour l'autocorrection (04/12/2026, comme Gboard ; voir [fr.junade.taipo.dictionary.TypedTouches]).
+     * Active par défaut. Le build debug permet de la couper (Paramètres du clavier > Saisie intelligente) pour comparer à l'usage ;
+     * en release, elle est toujours active, quel que soit le réglage enregistré.
+     */
+    var isTouchPositionEnabled: Boolean
+        get() = !BuildConfig.DEBUG || prefs.getBoolean(KEY_TOUCH_POSITION, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_TOUCH_POSITION, value).apply()
+        }
+
     var isSwipeTypingEnabled: Boolean
         get() = prefs.getBoolean(KEY_SWIPE_TYPING, false)
         set(value) {
@@ -476,6 +487,7 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_TRANSLATION_RECENT = "translation_recent"
         private const val KEY_TRANSLATION_SOURCE = "translation_source"
         private const val KEY_NUMBER_ROW = "number_row_enabled"
+        private const val KEY_TOUCH_POSITION = "touch_position_enabled"
         const val DEFAULT_NUMBER_ROW = false
         private const val KEY_NUMBER_ROW_PASSWORD_ONLY = "number_row_password_only"
         const val DEFAULT_NUMBER_ROW_PASSWORD_ONLY = false

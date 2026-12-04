@@ -285,6 +285,9 @@ class SuggestionController(
      */
     private val touchTrail = TouchTrail()
 
+    /** Faux : l'autocorrection ignore la position des appuis (comparaison en debug, voir [KeyboardPreferences.isTouchPositionEnabled]). */
+    var touchPositionsEnabled = true
+
     /** Touche [action] saisie par un appui à [offset] du centre de sa touche (null : position inconnue), avant son traitement. */
     fun recordKeyTouch(action: KeyAction, offset: TypedTouches.Offset?, rowHeightInKeyWidths: Float) {
         when (action) {
@@ -405,7 +408,7 @@ class SuggestionController(
             // Mot précédent : le même que celui que lit l'autocorrection (Autocorrection.correctedText), pour que le gras soit ce qui sera appliqué.
             val previousWord = NgramModel.previousWordOf(textBeforeCursor.dropLast(WordText.trailingWord(textBeforeCursor).length))
             // Position des appuis du mot en cours (lue ici, sur le thread principal) : la même que lira l'autocorrection.
-            val touches = if (placement) null else touchTrail.touchesFor(typed)
+            val touches = if (placement || !touchPositionsEnabled) null else touchTrail.touchesFor(typed)
             val french = language == KeyboardLanguage.FR
             val truncated = textBeforeCursor.length >= TEXT_CONTEXT_LOOKBEHIND
             currentWordSuggestions = emptyList() // un appui sur un mot périmé est ignoré
@@ -771,7 +774,7 @@ class SuggestionController(
                 habitsFor = { habitContextFor(it) },
                 stats = autocorrectStats,
                 language = host.language(),
-                touches = touchTrail.touchesFor(word),
+                touches = if (touchPositionsEnabled) touchTrail.touchesFor(word) else null,
             )
         }
         logAutocorrectStats(force = false)

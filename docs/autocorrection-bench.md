@@ -765,6 +765,10 @@ les laisser, pas toujours vers le bon.
 Réglage de l'écart-type du modèle (français, 4 000 mots par jeu) : 0,25 dégrade (`courants.wrong` 4,75 → 6,05), 0,35 est neutre, 0,5 et
 0,8 gagnent ; 0,5 retenu (meilleur sur les mots variés). L'écart-type et le poids du score sont un seul et même réglage.
 
+Réglage : toujours active en release. Dans le build debug, l'interrupteur « Position dans la touche (debug) » (Paramètres du clavier >
+Saisie intelligente, actif par défaut) la coupe pour comparer les deux autocorrections à l'usage
+(`KeyboardPreferences.isTouchPositionEnabled`).
+
 Limites : les appuis simulés sont sans biais (le vrai pouce tombe souvent un peu bas ou de côté) ; un appui hors des rangées de lettres est
 ramené à la rangée la plus proche (pas d'espace ni de rangée de chiffres simulées) ; un appui sur Maj ou Effacer compte pour la lettre la
 plus proche. À valider sur appareil.

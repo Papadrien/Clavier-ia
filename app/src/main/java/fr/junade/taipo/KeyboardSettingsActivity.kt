@@ -162,6 +162,12 @@ class KeyboardSettingsActivity : Activity() {
                 Analytics.setting(this@KeyboardSettingsActivity, "swipe_typing", checked)
             }
         }
+        // Position des appuis dans les touches : interrupteur de comparaison, builds debug seulement (toujours active en release).
+        findViewById<View>(R.id.group_touch_position_debug).visibility = if (BuildConfig.DEBUG) View.VISIBLE else View.GONE
+        findViewById<CompoundButton>(R.id.switch_touch_position).apply {
+            isChecked = preferences.isTouchPositionEnabled
+            setOnCheckedChangeListener { _, checked -> preferences.isTouchPositionEnabled = checked }
+        }
         findViewById<CompoundButton>(R.id.switch_habit_learning).apply {
             isChecked = preferences.isHabitLearningEnabled
             setOnCheckedChangeListener { _, checked ->
