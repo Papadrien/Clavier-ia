@@ -441,17 +441,6 @@ class KeyboardPreferences(context: Context) {
         }
 
     /**
-     * Zones de frappe adaptatives : la zone de toucher des lettres les plus probables d'après le mot en cours grandit un
-     * peu, sans changer les touches dessinées. Par défaut actif dans le build debug (validation sur appareil, voir
-     * docs/zones-de-frappe-simulation.md), désactivé en release tant qu'il n'est pas validé.
-     */
-    var isAdaptiveTouchEnabled: Boolean
-        get() = prefs.getBoolean(KEY_ADAPTIVE_TOUCH, DEFAULT_ADAPTIVE_TOUCH)
-        set(value) {
-            prefs.edit().putBoolean(KEY_ADAPTIVE_TOUCH, value).apply()
-        }
-
-    /**
      * Saisie par glissement (Paramètres du clavier > Saisie intelligente, 19/11/2026) : le doigt glisse de lettre en lettre sans
      * se lever, le mot s'écrit au relâchement ([fr.junade.taipo.dictionary.GestureDecoder]). Désactivée par défaut, dans tous
      * les builds (décision du 19/11/2026) : l'utilisateur l'active dans les paramètres.
@@ -460,13 +449,6 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_SWIPE_TYPING, false)
         set(value) {
             prefs.edit().putBoolean(KEY_SWIPE_TYPING, value).apply()
-        }
-
-    /** Debug seulement : dessine les bords des zones de frappe adaptatives sur le clavier. */
-    var showTouchZones: Boolean
-        get() = BuildConfig.DEBUG && prefs.getBoolean(KEY_SHOW_TOUCH_ZONES, false)
-        set(value) {
-            prefs.edit().putBoolean(KEY_SHOW_TOUCH_ZONES, value).apply()
         }
 
     companion object {
@@ -493,13 +475,10 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_TRANSLATION_TARGET = "translation_target"
         private const val KEY_TRANSLATION_RECENT = "translation_recent"
         private const val KEY_TRANSLATION_SOURCE = "translation_source"
-        private const val KEY_ADAPTIVE_TOUCH = "adaptive_touch_enabled"
-        private const val KEY_SHOW_TOUCH_ZONES = "show_touch_zones"
         private const val KEY_NUMBER_ROW = "number_row_enabled"
         const val DEFAULT_NUMBER_ROW = false
         private const val KEY_NUMBER_ROW_PASSWORD_ONLY = "number_row_password_only"
         const val DEFAULT_NUMBER_ROW_PASSWORD_ONLY = false
-        val DEFAULT_ADAPTIVE_TOUCH: Boolean = BuildConfig.DEBUG
         private const val KEY_SHOW_EMOJI_KEY = "show_emoji_key"
         private const val KEY_SHOW_COMMA_KEY = "show_comma_key"
         private const val KEY_SHOW_PERIOD_KEY = "show_period_key"

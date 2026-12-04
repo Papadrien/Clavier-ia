@@ -17,7 +17,6 @@ import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import fr.junade.taipo.dictionary.GestureDecoder
-import fr.junade.taipo.dictionary.NextLetterModel
 import kotlin.math.roundToInt
 
 @SuppressLint("ViewConstructor")
@@ -75,7 +74,6 @@ class KeyboardView(context: Context) : View(context) {
             field = value
             startLayoutRoll(previous, value)
             slotCache = null
-            zones = computeZones()
             accessibility.invalidateRoot()
             invalidate()
             requestLayout()
@@ -410,48 +408,6 @@ class KeyboardView(context: Context) : View(context) {
 
     private var digitHintListener: OnDigitHintListener? = null
 
-    // --- Zones de frappe adaptatives : les zones de toucher des lettres probables grandissent, les touches dessinées non. ---
-
-    /** Bords des zones de toucher de chaque rangée, en unités de poids depuis son début ; null : zones nominales. */
-    private class TouchZones(val rows: Array<FloatArray?>)
-
-    private var nextLetters: NextLetterModel.Probabilities? = null
-    private var zones: TouchZones? = null
-
-    // Zones figées à l'appui : le glissement et le relâchement de ce toucher se jugent sur les mêmes zones que son appui.
-    private var pressZones: TouchZones? = null
-
-    /** Debug seulement : dessine les bords des zones de toucher adaptatives (réglage des paramètres). */
-    var showTouchZones = false
-        set(value) {
-            if (field == value) return
-            field = value
-            invalidate()
-        }
-
-    /**
-     * Ce qui peut suivre le mot en cours de frappe (null : zones nominales). Appelé après chaque changement du texte, avant
-     * la frappe suivante ; les zones sont calculées ici (quelques sommes sur une rangée), pas au moment du toucher.
-     */
-    fun setNextLetterPrediction(prediction: NextLetterModel.Probabilities?) {
-        if (prediction == null && nextLetters == null) return
-        nextLetters = prediction
-        zones = computeZones()
-        if (showTouchZones) invalidate()
-    }
-
-    private fun computeZones(): TouchZones? {
-        val prediction = nextLetters ?: return null
-        val rows = layout.rows
-        if (rows.none { TouchTargets.hasAdaptiveKey(it) }) return null
-        return TouchZones(
-            Array(rows.size) { i ->
-                // Une rangée sans lettre (bas du clavier, symboles) garde ses zones nominales.
-                rows[i].takeIf { TouchTargets.hasAdaptiveKey(it) }?.let { TouchTargets.rowEdges(it, prediction) }
-            },
-        )
-    }
-
     fun setOnDigitHintListener(listener: OnDigitHintListener) {
         digitHintListener = listener
     }
@@ -694,7 +650,6 @@ class KeyboardView(context: Context) : View(context) {
         sparkPainter.draw(canvas, shiftAnimation.sparks)
         gestureTrail.draw(canvas, SystemClock.uptimeMillis(), ValueAnimator.areAnimatorsEnabled())
         drawOneHandedControls(canvas)
-        drawTouchZones(canvas)
         drawPopup(canvas)
         val nowMs = SystemClock.uptimeMillis()
         drawPreview(canvas, nowMs)
@@ -794,7 +749,6 @@ class KeyboardView(context: Context) : View(context) {
                 if (event.getPointerId(index) == activePointerId) {
                     activePointerId = MotionEvent.INVALID_POINTER_ID
                     releaseTouch(event.getX(index), event.getY(index), event.eventTime)
-                    pressZones = null
                 }
                 return true
             }
@@ -815,7 +769,6 @@ class KeyboardView(context: Context) : View(context) {
         downX = x
         downY = y
         downTime = time
-        pressZones = zones
         spaceSwipe.reset()
         backspaceSwipe.reset()
         deleteSwipeWords = 0
@@ -1227,7 +1180,6 @@ class KeyboardView(context: Context) : View(context) {
         spaceSwipe.reset()
         backspaceSwipe.reset()
         pressedKey = null
-        pressZones = null
         invalidate()
     }
 
@@ -1256,13 +1208,6 @@ class KeyboardView(context: Context) : View(context) {
         return (bounds.width() / 2f - half - dp(SPACE_BAR_EDGE_MARGIN_DP)).coerceAtLeast(dp(SPACE_BAR_EDGE_MARGIN_DP))
     }
 
-    private val touchZonePaint by lazy {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = dp(TOUCH_ZONE_STROKE_DP)
-            color = TOUCH_ZONE_COLOR
-        }
-    }
 
     /**
      * Mode une main : disposition des boutons dans la zone libre du mode actif (ou du dernier côté actif pendant que les boutons
@@ -1327,23 +1272,6 @@ class KeyboardView(context: Context) : View(context) {
             if (button == OneHandedControls.Button.SWITCH_SIDE) canvas.scale(flipX, 1f, cx, faceY)
             icon.draw(canvas)
             canvas.restoreToCount(saved)
-        }
-    }
-
-    /** Debug : un trait à chaque bord de zone de toucher adaptatif (entre deux touches voisines d'une rangée adaptative). */
-    private fun drawTouchZones(canvas: Canvas) {
-        if (!BuildConfig.DEBUG || !showTouchZones) return
-        val rows = (pressZones ?: zones)?.rows ?: return
-        val rowHeight = usableHeightPx() / layout.rows.size.toFloat()
-        val content = keyboardWidth()
-        val unit = content.widthPx / layout.referenceUnits
-        layout.rows.forEachIndexed { rowIndex, row ->
-            val edges = rows.getOrNull(rowIndex) ?: return@forEachIndexed
-            val left = content.leftPx + layout.rowStartUnits(row) * unit
-            for (i in 1 until edges.size - 1) {
-                val x = left + edges[i] * unit
-                canvas.drawLine(x, rowIndex * rowHeight, x, (rowIndex + 1) * rowHeight, touchZonePaint)
-            }
         }
     }
 
@@ -1421,9 +1349,6 @@ class KeyboardView(context: Context) : View(context) {
         // Rangée plus courte que la référence (centrée) : un appui dans la marge revient à la touche la plus proche.
         val unit = content.widthPx / layout.referenceUnits
         val rowStart = content.leftPx + layout.rowStartUnits(row) * unit
-        // Zones adaptatives : mêmes règles aux extrémités (au-delà du premier ou du dernier bord, la touche la plus proche).
-        val edges = (pressZones ?: zones)?.rows?.getOrNull(rowIndex)
-        if (edges != null) return row[TouchTargets.indexAt(edges, (x - rowStart) / unit)]
         var acc = rowStart
         for (key in row) {
             acc += unit * key.weight
@@ -1511,10 +1436,6 @@ class KeyboardView(context: Context) : View(context) {
 
         /** Marge entre le bout du trait et le bord de la barre espace quand le trait est au bout de sa course. */
         private const val SPACE_BAR_EDGE_MARGIN_DP = 8f
-
-        // Calque de debug des zones de toucher adaptatives.
-        private const val TOUCH_ZONE_STROKE_DP = 1.5f
-        private const val TOUCH_ZONE_COLOR = 0xCCFF00AA.toInt()
 
         /** Part du délai système d'appui long utilisée pour les touches à pop-up ou à chiffre (−20 %). */
         const val LONG_PRESS_DELAY_RATIO = 0.8f

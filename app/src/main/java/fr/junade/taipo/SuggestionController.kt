@@ -13,7 +13,6 @@ import fr.junade.taipo.dictionary.DictionaryFiles
 import fr.junade.taipo.dictionary.DictionaryLoader
 import fr.junade.taipo.dictionary.HabitContext
 import fr.junade.taipo.dictionary.HabitSignals
-import fr.junade.taipo.dictionary.NextLetterModel
 import fr.junade.taipo.dictionary.NgramModel
 import fr.junade.taipo.dictionary.WordSuggestion
 import fr.junade.taipo.dictionary.download.BigramDownloadWorker
@@ -106,9 +105,6 @@ class SuggestionController(
 
         /** Un mot touché pendant la dictée attend sa correction : la bande propose ses alternatives malgré l'écoute. */
         fun voiceWordPicked(): Boolean = false
-
-        /** Ce qui peut suivre le mot en cours de frappe (null : aucune prédiction), pour les zones de frappe adaptatives. */
-        fun showNextLetters(prediction: NextLetterModel.Probabilities?) {}
     }
 
     private val appContext = context.applicationContext
@@ -239,33 +235,6 @@ class SuggestionController(
     /** Faux dans les champs sans suggestions (mot de passe, e-mail, URL, nombre...), relu à chaque champ. */
     var suggestionsAllowed = true
 
-    /**
-     * Zones de frappe adaptatives permises dans ce champ (réglage actif, hors champ sensible, e-mail et adresse web),
-     * relu à chaque champ. Faux : aucune prédiction de lettre, le clavier garde ses zones nominales.
-     */
-    var nextLettersAllowed = false
-
-    // Une prédiction non nulle a été transmise au clavier : à retirer quand elle n'est plus permise.
-    private var nextLettersPublished = false
-
-    /**
-     * Transmet au clavier la prédiction de la lettre suivante d'après [textBeforeCursor] : synchrone, avant la frappe
-     * suivante, sur le thread principal. Rien tant que le modèle de la langue n'est pas construit (le préchargement le
-     * construit en arrière-plan, voir [preloadDictionaries]) : la construction ne se fait jamais ici.
-     */
-    private fun updateNextLetters(textBeforeCursor: String) {
-        val model = if (nextLettersAllowed) DictionaryLoader.peek(host.language())?.nextLetterModelIfBuilt else null
-        val prediction = model?.let { NextLetterContext.predict(it, textBeforeCursor) }
-        if (prediction == null && !nextLettersPublished) return
-        nextLettersPublished = prediction != null
-        host.showNextLetters(prediction)
-    }
-
-    // Construit le modèle de la lettre suivante hors du thread principal, si les zones adaptatives sont permises.
-    private fun warmNextLetterModel(language: KeyboardLanguage) {
-        if (nextLettersAllowed) DictionaryLoader.peek(language)?.let { it.nextLetterModel }
-    }
-
     /** Faux dans les champs sans emoji suggérés (adresse web...), relu à chaque champ. */
     var emojiAllowed = true
 
@@ -361,7 +330,6 @@ class SuggestionController(
      */
     fun refresh(textBeforeCursor: String) {
         if (!host.promptActive()) lastFieldTextBefore = textBeforeCursor
-        updateNextLetters(textBeforeCursor)
         if (!host.barReady()) return
         // Saisie par glissement : les autres mots possibles restent affichés tant que le mot glissé est juste avant le curseur.
         pinned?.let { p ->
@@ -624,16 +592,7 @@ class SuggestionController(
         val language = host.language()
         // Bigrammes facultatifs (mot précédent, point 1 de docs/autocorrection-roadmap.md) : téléchargés au mieux, une fois par processus.
         if (DictionaryFiles.isInstalled(appContext.filesDir, language)) BigramDownloadWorker.ensure(appContext, language)
-        if (DictionaryLoader.isFullyLoaded(language)) {
-            // Dictionnaire déjà là : seul le modèle de la lettre suivante peut manquer (réglage activé depuis).
-            if (nextLettersAllowed && DictionaryLoader.peek(language)?.nextLetterModelIfBuilt == null) {
-                scope.launch(Dispatchers.Default) {
-                    warmNextLetterModel(language)
-                    withContext(Dispatchers.Main) { onDictionariesLoaded() }
-                }
-            }
-            return
-        }
+        if (DictionaryLoader.isFullyLoaded(language)) return
         // Les dictionnaires ne sont plus dans l'APK : langue pas encore téléchargée (première utilisation, ou mise à jour
         // depuis une version qui les embarquait) = on lance le téléchargement ; le chargement suit à son arrivée.
         if (!DictionaryFiles.isInstalled(appContext.filesDir, language)) {
@@ -650,7 +609,6 @@ class SuggestionController(
             try {
                 // Index des complétions construit ici, en arrière-plan, plutôt qu'à la première lettre tapée.
                 DictionaryLoader.forLanguage(appContext, language).warmSuggestionIndex()
-                warmNextLetterModel(language)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {

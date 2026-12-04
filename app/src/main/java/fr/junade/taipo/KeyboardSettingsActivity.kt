@@ -169,17 +169,6 @@ class KeyboardSettingsActivity : Activity() {
                 Analytics.setting(this@KeyboardSettingsActivity, "habit_learning", checked)
             }
         }
-        // Groupe « Précision de frappe » : réglages en cours de validation, visibles uniquement en debug.
-        findViewById<View>(R.id.group_touch_precision).visibility = if (BuildConfig.DEBUG) View.VISIBLE else View.GONE
-        findViewById<CompoundButton>(R.id.switch_adaptive_touch).apply {
-            isChecked = preferences.isAdaptiveTouchEnabled
-            setOnCheckedChangeListener { _, checked -> preferences.isAdaptiveTouchEnabled = checked }
-        }
-        findViewById<CompoundButton>(R.id.switch_touch_zones_debug).apply {
-            // Calque des zones de frappe (debug) : fait partie du groupe masqué en release.
-            isChecked = preferences.showTouchZones
-            setOnCheckedChangeListener { _, checked -> preferences.showTouchZones = checked }
-        }
         findViewById<View>(R.id.link_privacy).setOnClickListener { startActivity(Intent(this, PrivacyActivity::class.java)) }
         findViewById<Button>(R.id.button_habit_clear).setOnClickListener { confirmClearHabits() }
         KeyboardSettingsSection.fromKey(intent.getStringExtra(EXTRA_SECTION))?.let(::showOnly)
@@ -213,8 +202,7 @@ class KeyboardSettingsActivity : Activity() {
             }
         }
         if (section != KeyboardSettingsSection.SMART) {
-            // Réglages debug et lien vers vos données : avec la saisie intelligente (apprentissage, presse-papiers).
-            findViewById<View>(R.id.group_touch_precision).visibility = View.GONE
+            // Lien vers vos données : avec la saisie intelligente (apprentissage, presse-papiers).
             findViewById<View>(R.id.link_privacy).visibility = View.GONE
         }
     }

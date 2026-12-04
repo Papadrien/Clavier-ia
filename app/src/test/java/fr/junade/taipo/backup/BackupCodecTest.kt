@@ -37,7 +37,6 @@ class BackupCodecTest {
             barSound = false,
             keySoundVolume = 40,
             bottomMarginDp = 12,
-            adaptiveTouch = true,
             swipeTyping = true,
             clipboardHistory = false,
             oneHandedMode = "left",
@@ -89,6 +88,14 @@ class BackupCodecTest {
         assertEquals(listOf(BackupPin("a", "L", 5), BackupPin("b", null, 0)), data.pins)
         assertNull(data.keyboard.numberRow)
         assertEquals(true, data.keyboard.habitLearning)
+    }
+
+    @Test
+    fun `une ancienne sauvegarde avec les zones de frappe adaptatives (retirees le 04-12-2026) se relit`() {
+        val data = BackupCodec.decode(
+            """{"app":"taipo","formatVersion":1,"settings":{"keyboard":{"adaptiveTouch":true,"swipeTyping":true}}}""",
+        )
+        assertEquals(true, data.keyboard.swipeTyping)
     }
 
     @Test

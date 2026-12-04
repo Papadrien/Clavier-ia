@@ -7,7 +7,6 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import fr.junade.taipo.ai.VoiceField
 import fr.junade.taipo.dictionary.GestureDecoder
-import fr.junade.taipo.dictionary.NextLetterModel
 import fr.junade.taipo.dictionary.WordSuggestion
 import fr.junade.taipo.emoji.EmojiPanelView
 import fr.junade.taipo.emoji.RecentEmojiBarView
@@ -259,7 +258,6 @@ internal class SuggestionHost(private val ime: ImeHostContext) : SuggestionContr
         if (ime.prompt.active) ime.prompt.setSuggestionWords(words) else ime.correctionBar.setWordSuggestions(words)
     }
     override fun voiceWordPicked(): Boolean = ime.voice.wordPickActive
-    override fun showNextLetters(prediction: NextLetterModel.Probabilities?) = ime.keyboardView.setNextLetterPrediction(prediction)
     override fun clearBars() {
         ime.correctionBar.setEmojiSuggestion(null)
         ime.correctionBar.setWordSuggestions(emptyList())

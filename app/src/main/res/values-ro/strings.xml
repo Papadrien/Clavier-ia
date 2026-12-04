@@ -584,10 +584,6 @@
     <string name="dictionary_failed_system_stop">Android a întrerupt descărcarea. Atinge Reîncearcă.</string>
     <string name="dictionary_failed_other">Descărcarea a eșuat. Încearcă din nou.</string>
     <string name="digit_swipe_tip">Mai rapid: glisează în jos pe tastă</string>
-    <string name="keyboard_settings_touch_title">Precizia tastării</string>
-    <string name="keyboard_settings_touch_switch">Zone adaptive ale tastelor</string>
-    <string name="keyboard_settings_touch_description">Literele cele mai probabile devin puțin mai ușor de nimerit. Calculat pe dispozitiv, nimic nu este păstrat.</string>
-    <string name="keyboard_settings_touch_zones_debug">Afișează zonele tastelor (debug)</string>
     <string name="theme_title">Aspect</string>
     <string name="theme_section_keyboard">Tastatură</string>
     <string name="theme_choice_system">Sistem</string>

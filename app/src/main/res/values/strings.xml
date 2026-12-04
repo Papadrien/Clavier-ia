@@ -604,10 +604,6 @@
     <string name="dictionary_failed_other">The download failed. Try again.</string>
     <!-- Astuce (pilule de la barre, comme les astuces de gestes) après un chiffre saisi par appui long (rangée de chiffres désactivée) -->
     <string name="digit_swipe_tip">Faster: swipe down on the key</string>
-    <string name="keyboard_settings_touch_title">Typing accuracy</string>
-    <string name="keyboard_settings_touch_switch">Adaptive key areas</string>
-    <string name="keyboard_settings_touch_description">The most likely letters become a little easier to hit. Computed on the device, nothing is kept.</string>
-    <string name="keyboard_settings_touch_zones_debug">Show key areas (debug)</string>
 
     <!-- Écran « Langues » (piste C) : liste des langues, détail d'une langue (disposition, dictionnaire, retrait). -->
     <!-- Page « Thème » (lot T5) -->

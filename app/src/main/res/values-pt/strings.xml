@@ -584,10 +584,6 @@
     <string name="dictionary_failed_system_stop">O Android interrompeu o download. Toque em Tentar novamente.</string>
     <string name="dictionary_failed_other">O download falhou. Tente novamente.</string>
     <string name="digit_swipe_tip">Mais rápido: deslize para baixo na tecla</string>
-    <string name="keyboard_settings_touch_title">Precisão da digitação</string>
-    <string name="keyboard_settings_touch_switch">Áreas de tecla adaptáveis</string>
-    <string name="keyboard_settings_touch_description">As letras mais prováveis ficam um pouco mais fáceis de acertar. Calculado no dispositivo, nada é guardado.</string>
-    <string name="keyboard_settings_touch_zones_debug">Mostrar as áreas das teclas (depuração)</string>
     <string name="theme_title">Aparência</string>
     <string name="theme_section_keyboard">Teclado</string>
     <string name="theme_choice_system">Sistema</string>

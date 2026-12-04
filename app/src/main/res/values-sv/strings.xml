@@ -580,10 +580,6 @@
     <string name="dictionary_failed_system_stop">Android avbröt nedladdningen. Tryck på Försök igen.</string>
     <string name="dictionary_failed_other">Nedladdningen misslyckades. Försök igen.</string>
     <string name="digit_swipe_tip">Snabbare: svep nedåt på tangenten</string>
-    <string name="keyboard_settings_touch_title">Skrivprecision</string>
-    <string name="keyboard_settings_touch_switch">Anpassningsbara tangentytor</string>
-    <string name="keyboard_settings_touch_description">De troligaste bokstäverna blir lite lättare att träffa. Beräknas på enheten, ingenting sparas.</string>
-    <string name="keyboard_settings_touch_zones_debug">Visa tangentytor (debug)</string>
     <string name="theme_title">Utseende</string>
     <string name="theme_section_keyboard">Tangentbord</string>
     <string name="theme_choice_system">System</string>

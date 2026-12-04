@@ -594,7 +594,6 @@ class TaipoIme : InputMethodService() {
             viewComposer.applyBackdropPhoto(null)
         }
         oneHanded.apply()
-        keyboardView.showTouchZones = keyboardPreferences.showTouchZones
         emojiController.hidePanel(resync = false)
         clipboard.hidePanel(resync = false)
         aiPanel.hidePanel(resync = false)
@@ -621,12 +620,6 @@ class TaipoIme : InputMethodService() {
         // Story 10.1 : champ de mot de passe, actions IA et Smart Clipboard grisés (touchables, avec un message).
         sensitiveField = SensitiveFieldPolicy.isSensitive(info?.inputType ?: 0)
         Analytics.sensitiveFieldActive = sensitiveField // mesure d'usage coupée tant qu'un champ de mot de passe est affiché
-        // Zones de frappe adaptatives : jamais dans un champ sensible, d'adresse e-mail ou web (lettres hors langage courant).
-        suggestions.nextLettersAllowed = keyboardPreferences.isAdaptiveTouchEnabled &&
-            suggestions.suggestionsAllowed &&
-            !sensitiveField &&
-            fieldType != FieldType.URL
-        keyboardView.setNextLetterPrediction(null) // le nouveau champ repart sans prédiction, la suivante vient du texte du champ
         correctionBar.aiActionsAllowed = !sensitiveField
         // Story 14.5, élargie le 13/11/2026 : le bouton Transcription IA existe dès qu'un modèle est installé et actif (Gemma 4 :
         // audio natif ; Gemma 3 : dictée puis reformulation).

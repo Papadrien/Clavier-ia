@@ -580,10 +580,6 @@
     <string name="dictionary_failed_system_stop">Android keskeytti latauksen. Napauta Yritä uudelleen.</string>
     <string name="dictionary_failed_other">Lataus epäonnistui. Yritä uudelleen.</string>
     <string name="digit_swipe_tip">Nopeammin: pyyhkäise näppäimellä alas</string>
-    <string name="keyboard_settings_touch_title">Kirjoittamisen tarkkuus</string>
-    <string name="keyboard_settings_touch_switch">Mukautuvat näppäinalueet</string>
-    <string name="keyboard_settings_touch_description">Todennäköisimpiin kirjaimiin on hieman helpompi osua. Lasketaan laitteella, mitään ei säilytetä.</string>
-    <string name="keyboard_settings_touch_zones_debug">Näytä näppäinalueet (debug)</string>
     <string name="theme_title">Ulkoasu</string>
     <string name="theme_section_keyboard">Näppäimistö</string>
     <string name="theme_choice_system">Järjestelmä</string>

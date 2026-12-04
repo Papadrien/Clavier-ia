@@ -117,7 +117,6 @@
     <ID>LoopWithTooManyJumpStatements:ProtectedWords.kt$ProtectedWords$for</ID>
     <ID>LoopWithTooManyJumpStatements:RefonteResourcesRegressionTest.kt$RefonteResourcesRegressionTest$for</ID>
     <ID>LoopWithTooManyJumpStatements:Sha256.kt$while</ID>
-    <ID>LoopWithTooManyJumpStatements:TouchTargets.kt$TouchTargets$for</ID>
     <ID>LoopWithTooManyJumpStatements:VoiceRecorder.kt$VoiceRecorder$while</ID>
     <ID>MatchingDeclarationName:Tracing.kt$Sections</ID>
     <ID>MaxLineLength:AutocorrectBench.kt$AutocorrectBench$"Temps de suggestionSlotsFor (µs, cette machine) : p50=${timings[timings.size / 2]} p95=${timings[timings.size * 95 / 100]} max=${timings.last()}"</ID>

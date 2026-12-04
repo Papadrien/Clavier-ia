@@ -90,12 +90,10 @@ class MemoryDiagnostic(private val context: Context) {
         report("Étapes du chargement : " + timings.millis.entries.joinToString(", ") { "${it.key} ${it.value} ms" })
 
         // 6. Travail repoussé à la première utilisation (lazy) : fait pendant le préchargement ou à la première frappe.
-        val nextLetterMicros = timed { dictionary.nextLetterModel }
         val firstCorrectionMicros = typos.firstOrNull()?.let { typo -> timed { dictionary.correctionFor(typo) } }
         val firstSuggestionMicros = prefixes.firstOrNull()?.let { prefix -> timed { dictionary.suggestionSlotsFor(prefix) } }
         report(
-            "Premières utilisations : lettre suivante ${ms(nextLetterMicros)} ms, " +
-                "première correction ${firstCorrectionMicros?.let(::ms) ?: "?"} ms, " +
+            "Premières utilisations : première correction ${firstCorrectionMicros?.let(::ms) ?: "?"} ms, " +
                 "premières suggestions ${firstSuggestionMicros?.let(::ms) ?: "?"} ms",
         )
 

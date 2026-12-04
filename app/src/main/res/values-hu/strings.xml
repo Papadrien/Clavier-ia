@@ -580,10 +580,6 @@
     <string name="dictionary_failed_system_stop">Az Android megszakította a letöltést. Koppintson az Újra gombra.</string>
     <string name="dictionary_failed_other">A letöltés nem sikerült. Próbálja újra.</string>
     <string name="digit_swipe_tip">Gyorsabban: húzza lefelé az ujját a billentyűn</string>
-    <string name="keyboard_settings_touch_title">Gépelési pontosság</string>
-    <string name="keyboard_settings_touch_switch">Alkalmazkodó billentyűterületek</string>
-    <string name="keyboard_settings_touch_description">A legvalószínűbb betűket kicsit könnyebb eltalálni. Az eszközön számítva, semmi nem marad meg.</string>
-    <string name="keyboard_settings_touch_zones_debug">Billentyűterületek megjelenítése (debug)</string>
     <string name="theme_title">Megjelenés</string>
     <string name="theme_section_keyboard">Billentyűzet</string>
     <string name="theme_choice_system">Rendszer</string>

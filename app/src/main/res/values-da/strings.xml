@@ -580,10 +580,6 @@
     <string name="dictionary_failed_system_stop">Android afbrød downloaden. Tryk på Prøv igen.</string>
     <string name="dictionary_failed_other">Downloaden mislykkedes. Prøv igen.</string>
     <string name="digit_swipe_tip">Hurtigere: stryg nedad på tasten</string>
-    <string name="keyboard_settings_touch_title">Skrivepræcision</string>
-    <string name="keyboard_settings_touch_switch">Tilpassede tasteområder</string>
-    <string name="keyboard_settings_touch_description">De mest sandsynlige bogstaver bliver lidt nemmere at ramme. Beregnes på enheden, intet gemmes.</string>
-    <string name="keyboard_settings_touch_zones_debug">Vis tasteområder (debug)</string>
     <string name="theme_title">Udseende</string>
     <string name="theme_section_keyboard">Tastatur</string>
     <string name="theme_choice_system">System</string>
