@@ -425,6 +425,26 @@ class Dictionary private constructor(
         return null
     }
 
+    /** Correction d'un mot présent dans les listes : juste en général, sauf forme fautive dominée (voir [correctionWithoutNames]). */
+    private fun knownWordCorrection(word: String, lower: String, personal: Map<String, String>, previousWord: String?): String? {
+        // Accent oublié sur un mot personnel dont la forme sans accent est un mot rare de la liste (« nae », mot écossais de la
+        // liste anglaise, pour « Naé ») : le mot ajouté volontairement par l'utilisateur l'emporte.
+        if (frequencies.getValue(lower) < commonWordFrequency) personalAccentRestoration(word, lower, personal)?.let { return it }
+        // « coeur » -> « cœur » : la liste contient les deux écritures, seule celle avec la ligature est juste.
+        ligatureForms[lower]?.let { return applyOriginalCasing(word, it) }
+        // Mot présent dans les listes : corrigé seulement si c'est une faute du corpus dont la
+        // version accentuée domine nettement (« ca » -> « ça »).
+        dominatedByAccented[lower]?.let { return applyOriginalCasing(word, it) }
+        // ... ou une contraction écrite sans apostrophe, très nettement plus fréquente (« jetais » 293 contre
+        // « j'étais » 276 000) : « tes » / « t'es » restent intacts, les deux formes étant courantes.
+        val contraction = contractionsFolded[lower] ?: contractionsWithoutApostrophe[lower] ?: return null
+        if (frequencies.getValue(contraction) < frequencies.getValue(lower) * CONTRACTION_DOMINANCE) return null
+        // Point 1 (bigrammes) : le mot précédent dit lequel des deux est attendu (« la lune » reste « lune », pas « la l'une » ;
+        // « fallen ill » reste « ill », pas « I'll »).
+        if (contextPrefers(previousWord, lower, contraction)) return null
+        return applyOriginalCasing(word, contraction)
+    }
+
     private fun correctionWithoutNames(
         word: String,
         maxDistance: Int,
@@ -451,24 +471,7 @@ class Dictionary private constructor(
         // « l'Taipo », « d'Adrien », « Taipo's » : le clavier voit un seul mot avec apostrophe.
         if (isPersonalWithApostrophe(lower, personal)) return null
 
-        if (lower in frequencies) {
-            // Accent oublié sur un mot personnel dont la forme sans accent est un mot rare de la liste (« nae », mot écossais de la
-            // liste anglaise, pour « Naé ») : le mot ajouté volontairement par l'utilisateur l'emporte.
-            if (frequencies.getValue(lower) < commonWordFrequency) personalAccentRestoration(word, lower, personal)?.let { return it }
-            // « coeur » -> « cœur » : la liste contient les deux écritures, seule celle avec la ligature est juste.
-            ligatureForms[lower]?.let { return applyOriginalCasing(word, it) }
-            // Mot présent dans les listes : corrigé seulement si c'est une faute du corpus dont la
-            // version accentuée domine nettement (« ca » -> « ça »).
-            dominatedByAccented[lower]?.let { return applyOriginalCasing(word, it) }
-            // ... ou une contraction écrite sans apostrophe, très nettement plus fréquente (« jetais » 293 contre
-            // « j'étais » 276 000) : « tes » / « t'es » restent intacts, les deux formes étant courantes.
-            val contraction = contractionsFolded[lower] ?: contractionsWithoutApostrophe[lower] ?: return null
-            if (frequencies.getValue(contraction) < frequencies.getValue(lower) * CONTRACTION_DOMINANCE) return null
-            // Point 1 (bigrammes) : le mot précédent dit lequel des deux est attendu (« la lune » reste « lune », pas « la l'une » ;
-            // « fallen ill » reste « ill », pas « I'll »).
-            if (contextPrefers(previousWord, lower, contraction)) return null
-            return applyOriginalCasing(word, contraction)
-        }
+        if (lower in frequencies) return knownWordCorrection(word, lower, personal, previousWord)
 
         // Contraction écrite sans apostrophe, absente des listes (« thats » -> « that's », « theyre » -> « they're ») : avant les
         // flexions, car « thats » se lirait « that » + « s », un pluriel régulier.

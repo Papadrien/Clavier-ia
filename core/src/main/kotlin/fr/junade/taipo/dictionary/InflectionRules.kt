@@ -30,7 +30,8 @@ data class InflectionRule(val suffix: String, val baseEnding: String = "", val a
      * sont des lettres doublées par erreur, pas des pluriels (rapport Taipo / Gboard du 03/12/2026).
      */
     private fun accepts(base: String): Boolean {
-        if (baseEnding.isEmpty() && (suffix == "s" || suffix == "x") && base.last() in INVARIABLE_ENDINGS) return false
+        val pluralSuffix = baseEnding.isEmpty() && (suffix == "s" || suffix == "x")
+        if (pluralSuffix && base.last() in INVARIABLE_ENDINGS) return false
         return afterEndings.isEmpty() || afterEndings.any { base.endsWith(it) }
     }
 

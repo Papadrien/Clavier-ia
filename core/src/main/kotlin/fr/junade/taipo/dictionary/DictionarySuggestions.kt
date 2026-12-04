@@ -79,6 +79,7 @@ internal class DictionarySuggestions(private val d: Dictionary) {
         val runnerUp = strip.runnerUp?.takeIf { correction == strip.correction && d.contextualCompletions(typed.lowercase(), 1, previousWord).isEmpty() }
         val completions = completionsFor(typed, Dictionary.SUGGESTION_LIMIT, personalWords, listOfNotNull(correction), previousWord)
         fun completion(index: Int) = completions.getOrNull(index)?.let { WordSuggestion(it, WordSuggestion.Kind.COMPLETION) }
+
         // Le candidat suivant ou la correction proposée prend la place d'une complétion seulement s'il est nettement plus probable qu'elle
         // après le mot précédent (voir [likelihood] et [SWAP_MARGIN]) : un mot encore en cours de frappe garde sa complétion (« qanct »
         // -> « sanctionnés »).
