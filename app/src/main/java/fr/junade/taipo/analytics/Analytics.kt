@@ -44,9 +44,8 @@ object Analytics {
         initialized = true
     }
 
-    fun track(context: Context, name: String, props: AnalyticsProps) {
-        send(context, name, props)
-    }
+    /** Envoie l'événement ; renvoie false s'il a été ignoré (SDK absent, champ sensible, mesure désactivée). */
+    fun track(context: Context, name: String, props: AnalyticsProps): Boolean = send(context, name, props)
 
     /** Envoie l'événement au SDK ; renvoie false s'il a été ignoré (SDK absent, champ sensible, mesure désactivée). */
     private fun send(context: Context, name: String, props: AnalyticsProps): Boolean {

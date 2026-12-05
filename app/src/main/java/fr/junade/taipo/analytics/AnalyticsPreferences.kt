@@ -57,6 +57,16 @@ class AnalyticsPreferences(context: Context) {
             prefs.edit().putLong(KEY_KEYBOARD_USED_DAY, value).apply()
         }
 
+    /**
+     * Achats du pass déjà envoyés dans [AnalyticsEvents.PREMIUM_PURCHASED] (empreintes du jeton d'achat, voir
+     * [PurchaseTracking]) : un même achat n'est pas compté deux fois.
+     */
+    var sentPurchases: List<String>
+        get() = prefs.getString(KEY_SENT_PURCHASES, null).orEmpty().split(',').filter { it.isNotEmpty() }
+        set(value) {
+            prefs.edit().putString(KEY_SENT_PURCHASES, value.joinToString(",")).apply()
+        }
+
     companion object {
         private const val PREFS_NAME = "analytics_prefs"
         private const val KEY_ENABLED = "analytics_enabled"
@@ -64,6 +74,7 @@ class AnalyticsPreferences(context: Context) {
         private const val KEY_ACTIVE_DAYS = "active_days"
         private const val KEY_LAST_ACTIVE_DAY = "last_active_day"
         private const val KEY_KEYBOARD_USED_DAY = "keyboard_used_day"
+        private const val KEY_SENT_PURCHASES = "sent_purchases"
         const val DEFAULT_ENABLED = false
     }
 }
