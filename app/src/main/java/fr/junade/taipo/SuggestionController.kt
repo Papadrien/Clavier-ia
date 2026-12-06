@@ -515,18 +515,40 @@ class SuggestionController(
      * jeton coupé au début de la fenêtre, curseur au milieu d'une adresse, jeton trop court (3 caractères dans un
      * texte libre pour ne pas encombrer la frappe d'un mot ordinaire ; une seule dans un champ d'adresse ou dès
      * qu'un « @ » est tapé) ou aucune adresse qui commence ainsi. [usable] : adresses proposables dans ce champ ;
-     * [placement] : curseur posé sur un mot déjà écrit, rien n'est proposé.
+     * [placement] : curseur posé sur un mot déjà écrit, rien n'est proposé (sauf dans un champ d'adresse e-mail).
+     *
+     * Champ d'adresse e-mail (06/12/2026) : les adresses sont proposées dès qu'il reçoit le focus, avant toute frappe
+     * (les plus tapées d'abord), puis filtrées lettre après lettre.
      */
     private fun emailChoiceFor(textBeforeCursor: String, usable: Boolean, placement: Boolean): EmailChoice? {
-        if (!usable || placement) return null
-        val token = EmailText.trailingToken(textBeforeCursor, truncated = textBeforeCursor.length >= TEXT_CONTEXT_LOOKBEHIND) ?: return null
-        val clearlyAnEmail = '@' in token || (isEmailAddressField && !host.promptActive())
+        if (!usable) return null
+        val emailField = isEmailAddressField && !host.promptActive()
+        // Le focus vient d'arriver dans le champ (aucune frappe récente) : c'est un « placement », mais dans un champ
+        // d'adresse e-mail c'est justement le moment de proposer les adresses.
+        if (placement && !emailField) return null
+        val token = EmailText.trailingToken(textBeforeCursor, truncated = textBeforeCursor.length >= TEXT_CONTEXT_LOOKBEHIND)
+        if (token == null) {
+            // Rien de commencé : champ vide, ou après un séparateur (plusieurs destinataires). Seulement dans un champ d'adresse.
+            if (!emailField || !startsNewEmail(textBeforeCursor) || cursorInsideEmail()) return null
+            val emails = correctionHabits.habits.topEmails(SuggestionStripView.WORD_SLOT_COUNT)
+            return if (emails.isEmpty()) null else EmailChoice(emails, exclusive = true)
+        }
+        val clearlyAnEmail = '@' in token || emailField
         if (token.length < (if (clearlyAnEmail) 1 else MIN_EMAIL_PREFIX_LENGTH)) return null
         // Curseur placé dans une adresse déjà écrite : rien à compléter.
-        if (textAfterCursor().firstOrNull()?.let { EmailText.isEmailChar(it) } == true) return null
+        if (cursorInsideEmail()) return null
         val emails = correctionHabits.habits.suggestEmails(token, SuggestionStripView.WORD_SLOT_COUNT)
         if (emails.isEmpty()) return null
         return EmailChoice(emails, exclusive = clearlyAnEmail)
+    }
+
+    /** Le caractère juste après le curseur appartient à une adresse : le curseur est dans une adresse déjà écrite. */
+    private fun cursorInsideEmail(): Boolean = textAfterCursor().firstOrNull()?.let { EmailText.isEmailChar(it) } == true
+
+    /** Le curseur est au début d'une adresse à taper : champ vide, ou après une espace, une virgule ou un point-virgule. */
+    private fun startsNewEmail(textBeforeCursor: String): Boolean {
+        val last = textBeforeCursor.lastOrNull() ?: return true
+        return last.isWhitespace() || last == ',' || last == ';'
     }
 
     /**
@@ -713,12 +735,13 @@ class SuggestionController(
      * après elle (champ d'adresse e-mail, formulaire de connexion), est retenue. Seulement si l'utilisateur a tapé
      * dans ce champ, jamais en mode prompt (le texte du champ n'est alors pas le sien).
      */
-    fun finishField() {
+    fun finishField(readLiveText: Boolean = true) {
         logAutocorrectStats(force = true) // phase 6 (debug) : bilan à la sortie de chaque champ
         if (!typedInField || !emailsAllowed || host.promptActive()) return
         typedInField = false
         // Le champ quitté ne répond souvent plus (rien, ou vide) : le texte lu au dernier rafraîchissement le remplace.
-        val live = host.inputConnection()?.getTextBeforeCursor(TEXT_CONTEXT_LOOKBEHIND, 0)?.toString()
+        // [readLiveText] faux : la connexion est déjà celle du champ suivant, seul le texte retenu vaut.
+        val live = if (readLiveText) host.inputConnection()?.getTextBeforeCursor(TEXT_CONTEXT_LOOKBEHIND, 0)?.toString() else null
         val before = live?.takeIf { it.isNotEmpty() } ?: lastFieldTextBefore ?: return
         lastFieldTextBefore = null
         // Terminée par une espace ou un retour à la ligne, elle a déjà été retenue à ce moment-là.
