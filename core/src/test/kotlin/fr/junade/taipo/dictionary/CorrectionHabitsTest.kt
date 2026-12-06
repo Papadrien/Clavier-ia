@@ -278,6 +278,19 @@ class CorrectionHabitsTest {
     }
 
     @Test
+    fun `sans rien de tape les adresses les plus tapees puis les plus recentes sont proposees`() {
+        val habits = CorrectionHabits()
+        assertTrue(habits.topEmails(3).isEmpty(), "aucune adresse retenue")
+        habits.recordEmail("ancien@x.fr")
+        habits.recordEmail("ancien@x.fr")
+        habits.recordEmail("milieu@x.fr")
+        habits.recordEmail("recent@x.fr")
+        assertEquals(listOf("ancien@x.fr", "recent@x.fr", "milieu@x.fr"), habits.topEmails(3))
+        assertEquals(listOf("ancien@x.fr"), habits.topEmails(1))
+        assertTrue(habits.topEmails(0).isEmpty())
+    }
+
+    @Test
     fun `les adresses survivent a la sauvegarde avec leur compte et leur ordre`() {
         val habits = CorrectionHabits()
         habits.recordUsage(fr, "bonjour")

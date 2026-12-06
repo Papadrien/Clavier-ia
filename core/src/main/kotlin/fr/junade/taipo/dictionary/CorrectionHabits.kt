@@ -110,12 +110,24 @@ class CorrectionHabits(private val maxEntries: Int = DEFAULT_MAX_ENTRIES) {
     @Synchronized
     fun suggestEmails(prefix: String, limit: Int): List<String> {
         val wanted = prefix.trim().lowercase(Locale.ROOT)
-        if (wanted.isEmpty() || limit <= 0) return emptyList()
+        if (wanted.isEmpty()) return emptyList()
+        return rankedEmails(limit) { it.length > wanted.length && it.startsWith(wanted) }
+    }
+
+    /**
+     * Au plus [limit] adresses retenues, sans rien de tapé (champ d'adresse e-mail qui vient de recevoir le focus) : les
+     * plus tapées d'abord, à égalité la plus récente d'abord.
+     */
+    @Synchronized
+    fun topEmails(limit: Int): List<String> = rankedEmails(limit) { true }
+
+    private fun rankedEmails(limit: Int, accept: (String) -> Boolean): List<String> {
+        if (limit <= 0) return emptyList()
         // (adresse, compte, rang de récence) ; le rang croît avec la récence.
         val matches = ArrayList<Triple<String, Int, Int>>()
         var rank = 0
         for ((email, count) in emails) {
-            if (email.length > wanted.length && email.startsWith(wanted)) matches.add(Triple(email, count, rank))
+            if (accept(email)) matches.add(Triple(email, count, rank))
             rank++
         }
         return matches
