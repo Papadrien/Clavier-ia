@@ -474,7 +474,17 @@ class TaipoIme : InputMethodService() {
         return CachingInputConnection(target, inputTextCache).also { cachingConnection = it }
     }
 
+    /** Champ en cours (application, identifiant, nom, indication, type) : distingue un nouveau champ d'une relance du même. */
+    private var startedFieldKey: String? = null
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        // Champ précédent : une adresse tapée en dernier est retenue. Sans effet si onFinishInputView l'a déjà fait ; utile quand
+        // Android relance la saisie sans fermer le clavier (formulaires web : passage au champ suivant, 06/12/2026), où
+        // onFinishInputView n'est pas appelé. La connexion est déjà celle du nouveau champ : seul le texte retenu est lu.
+        // Relance du même champ (l'application l'a redémarré en cours de frappe) : rien, l'adresse n'est peut-être pas finie.
+        val fieldKey = attribute?.let { "${it.packageName}|${it.fieldId}|${it.fieldName}|${it.hintText}|${it.inputType}" }
+        if (!restarting || fieldKey != startedFieldKey) suggestions.finishField(readLiveText = false)
+        startedFieldKey = fieldKey
         super.onStartInput(attribute, restarting)
         // Champ (re)lancé : le texte a pu changer ; la sélection initiale donnée par l'éditeur sert de point de départ.
         inputTextCache.reset(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
