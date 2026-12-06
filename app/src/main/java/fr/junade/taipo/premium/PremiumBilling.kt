@@ -56,12 +56,20 @@ class PremiumBilling(context: Context, private val listener: Listener) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** Vrai après [close] : les réponses encore en route ne touchent plus l'écran fermé. */
+    /**
+     * Vrai après [close] : les réponses encore en route ne touchent plus l'écran fermé ([report]). L'état, lui, est toujours mis
+     * à jour : un achat qui aboutit pendant la fermeture de l'écran active quand même le pack.
+     */
     private var closed = false
 
-    /** Exécute [block] sur le fil principal, sauf si l'écran a été fermé entre-temps. */
+    /** Exécute [block] sur le fil principal. */
     private fun onMain(block: () -> Unit) {
-        mainHandler.post { if (!closed) block() }
+        mainHandler.post(block)
+    }
+
+    /** Signale [state] à l'écran, s'il est encore ouvert. */
+    private fun report(state: State) {
+        if (!closed) listener.onStateChanged(state)
     }
     private var productDetails: ProductDetails? = null
 
@@ -95,7 +103,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
                 } else {
                     AppLog.w(TAG, "Google Play Billing indisponible : ${result.responseCode} ${result.debugMessage}")
                     waiting.clear()
-                    listener.onStateChanged(State.UNAVAILABLE)
+                    report(State.UNAVAILABLE)
                 }
             }
 
@@ -115,7 +123,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
             AppLog.w(TAG, "Lecture des achats impossible : ${result.responseCode} ${result.debugMessage}")
             // Sans réponse, l'écran ne resterait pas sur « Restauration… » : l'erreur est affichée, l'état connu ne change pas.
-            listener.onStateChanged(State.ERROR)
+            report(State.ERROR)
             return
         }
         val pass = purchases.filter { PremiumPass.PRODUCT_ID in it.products }
@@ -124,14 +132,14 @@ class PremiumBilling(context: Context, private val listener: Listener) {
         val owned = decisions.firstOrNull { it.second == PurchaseTrust.Decision.TRUSTED }?.first
         if (owned == null && decisions.any { it.second == PurchaseTrust.Decision.UNKNOWN }) {
             // Vérification impossible (clé illisible) : l'état connu reste tel quel, le pack n'est pas retiré aux vrais acheteurs.
-            listener.onStateChanged(State.ERROR)
+            report(State.ERROR)
             return
         }
         // Un achat refusé (signature fausse) ne compte pas : s'il n'y en a pas d'autre, le pack est retiré.
         PremiumPass.setPurchased(appContext, owned != null)
         owned?.let { trackIfNew(it, PurchaseTracking.VIA_REFRESH) }
         owned?.let(::acknowledge)
-        listener.onStateChanged(
+        report(
             when {
                 owned != null -> State.PURCHASED
                 pass.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> State.PENDING
@@ -164,7 +172,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
                 }
                 val found = details.productDetailsList.firstOrNull { it.productId == PremiumPass.PRODUCT_ID } ?: return@onMain
                 productDetails = found
-                found.oneTimePurchaseOfferDetails?.formattedPrice?.let(listener::onPriceLoaded)
+                if (!closed) found.oneTimePurchaseOfferDetails?.formattedPrice?.let(listener::onPriceLoaded)
             }
         }
     }
@@ -173,7 +181,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
     fun purchase(activity: Activity) = whenReady {
         val details = productDetails
         if (details == null) {
-            listener.onStateChanged(State.UNAVAILABLE)
+            report(State.UNAVAILABLE)
             return@whenReady
         }
         val params = BillingFlowParams.newBuilder()
@@ -182,7 +190,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
         val result = client.launchBillingFlow(activity, params)
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
             AppLog.w(TAG, "Fenêtre de paiement non ouverte : ${result.responseCode} ${result.debugMessage}")
-            listener.onStateChanged(State.ERROR)
+            report(State.ERROR)
         }
     }
 
@@ -197,19 +205,19 @@ class PremiumBilling(context: Context, private val listener: Listener) {
                         PremiumPass.setPurchased(appContext, true)
                         trackIfNew(owned, PurchaseTracking.VIA_PURCHASE_FLOW)
                         acknowledge(owned)
-                        listener.onStateChanged(State.PURCHASED)
+                        report(State.PURCHASED)
                     }
-                    bought.isNotEmpty() -> listener.onStateChanged(State.ERROR) // achat refusé (signature) ou invérifiable
-                    pass.isNotEmpty() -> listener.onStateChanged(State.PENDING) // paiement en attente (espèces, virement…)
-                    else -> listener.onStateChanged(State.IDLE)
+                    bought.isNotEmpty() -> report(State.ERROR) // achat refusé (signature) ou invérifiable
+                    pass.isNotEmpty() -> report(State.PENDING) // paiement en attente (espèces, virement…)
+                    else -> report(State.IDLE)
                 }
             }
             // Déjà acheté : l'achat est relu chez Google Play et vérifié comme les autres, pas accepté sur parole.
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> refresh()
-            BillingClient.BillingResponseCode.USER_CANCELED -> listener.onStateChanged(State.CANCELLED)
+            BillingClient.BillingResponseCode.USER_CANCELED -> report(State.CANCELLED)
             else -> {
                 AppLog.w(TAG, "Achat échoué : ${result.responseCode} ${result.debugMessage}")
-                listener.onStateChanged(State.ERROR)
+                report(State.ERROR)
             }
         }
     }
@@ -273,7 +281,6 @@ class PremiumBilling(context: Context, private val listener: Listener) {
     /** À appeler quand l'écran se ferme. */
     fun close() {
         closed = true
-        mainHandler.removeCallbacksAndMessages(null)
         waiting.clear()
         client.endConnection()
     }
