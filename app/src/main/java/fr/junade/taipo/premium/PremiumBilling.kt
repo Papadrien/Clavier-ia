@@ -67,15 +67,6 @@ class PremiumBilling(context: Context, private val listener: Listener) {
         mainHandler.post(block)
     }
 
-    /**
-     * Code court de la dernière erreur (06/12/2026), affiché avec le message d'erreur : les builds de publication n'écrivent rien
-     * dans logcat, c'est le seul moyen de savoir pourquoi un achat est refusé chez un testeur. Rien de personnel : code de réponse
-     * de Google Play, ou résultat de la vérification et fin de la clé publique compilée (publique elle aussi). Exemples :
-     * `play-6` (lecture des achats), `flow-3` (fenêtre de paiement), `launch-7`, `sig-invalid-k…`, `sig-bad_key-k…`, `pkg`.
-     */
-    var lastErrorCode: String? = null
-        private set
-
     /** Signale [state] à l'écran, s'il est encore ouvert. */
     private fun report(state: State) {
         if (!closed) listener.onStateChanged(state)
@@ -131,7 +122,6 @@ class PremiumBilling(context: Context, private val listener: Listener) {
     private fun onPurchasesRead(result: BillingResult, purchases: List<Purchase>) {
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
             AppLog.w(TAG, "Lecture des achats impossible : ${result.responseCode} ${result.debugMessage}")
-            lastErrorCode = "play-${result.responseCode}"
             // Sans réponse, l'écran ne resterait pas sur « Restauration… » : l'erreur est affichée, l'état connu ne change pas.
             report(State.ERROR)
             return
@@ -163,14 +153,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
     private fun trust(purchase: Purchase): PurchaseTrust.Decision {
         val verification = PurchaseVerifier.verify(BuildConfig.PLAY_LICENSE_KEY, purchase.originalJson, purchase.signature)
         val decision = PurchaseTrust.decide(verification, purchase.packageName == appContext.packageName, BuildConfig.DEBUG)
-        if (decision != PurchaseTrust.Decision.TRUSTED) {
-            AppLog.w(TAG, "Achat non retenu : vérification $verification, décision $decision")
-            lastErrorCode = if (purchase.packageName != appContext.packageName) {
-                "pkg"
-            } else {
-                "sig-${verification.name.lowercase()}-k${BuildConfig.PLAY_LICENSE_KEY.dropLast(KEY_EXPONENT_LENGTH).takeLast(KEY_HINT_LENGTH)}"
-            }
-        }
+        if (decision != PurchaseTrust.Decision.TRUSTED) AppLog.w(TAG, "Achat non retenu : vérification $verification, décision $decision")
         return decision
     }
 
@@ -207,7 +190,6 @@ class PremiumBilling(context: Context, private val listener: Listener) {
         val result = client.launchBillingFlow(activity, params)
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
             AppLog.w(TAG, "Fenêtre de paiement non ouverte : ${result.responseCode} ${result.debugMessage}")
-            lastErrorCode = "launch-${result.responseCode}"
             report(State.ERROR)
         }
     }
@@ -235,7 +217,6 @@ class PremiumBilling(context: Context, private val listener: Listener) {
             BillingClient.BillingResponseCode.USER_CANCELED -> report(State.CANCELLED)
             else -> {
                 AppLog.w(TAG, "Achat échoué : ${result.responseCode} ${result.debugMessage}")
-                lastErrorCode = "flow-${result.responseCode}"
                 report(State.ERROR)
             }
         }
@@ -306,12 +287,6 @@ class PremiumBilling(context: Context, private val listener: Listener) {
 
     private companion object {
         const val TAG = "PremiumBilling"
-
-        /** Caractères de la clé publique repris dans [lastErrorCode] : assez pour reconnaître la clé compilée. */
-        const val KEY_HINT_LENGTH = 6
-
-        /** Fin commune à toutes les clés RSA de Google Play (exposant, `IQIDAQAB`) : sautée pour que l'indice distingue les clés. */
-        const val KEY_EXPONENT_LENGTH = 8
 
         /** Empreinte courte du jeton d'achat : retenue sur l'appareil à la place du jeton lui-même. */
         fun purchaseId(token: String): String {

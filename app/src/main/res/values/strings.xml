@@ -723,8 +723,6 @@
     <string name="premium_status_pending">Payment pending: the pack will turn on as soon as Google Play confirms it.</string>
     <string name="premium_status_unavailable">Google Play is not available on this device, or the pack could not be loaded. Check your connection and try again.</string>
     <string name="premium_status_error">The purchase did not go through. Nothing was charged; you can try again.</string>
-    <!-- Message d'erreur suivi d'un code de diagnostic (PremiumBilling.lastErrorCode). -->
-    <string name="premium_status_with_code" translatable="false">%1$s [%2$s]</string>
     <string name="premium_status_restoring">Looking for your purchase…</string>
     <string name="premium_status_nothing_to_restore">No purchase of the pack found on this Google account.</string>
     <string name="premium_unlock">Unlock with the premium pack</string>
