@@ -2,6 +2,8 @@ package fr.junade.taipo.premium
 
 import android.app.Activity
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
@@ -37,7 +39,9 @@ import java.security.MessageDigest
  * - Un achat n'active le pack que si sa signature est vérifiée ([PurchaseVerifier], clé publique de la Play Console dans
  *   `BuildConfig.PLAY_LICENSE_KEY`) : un achat inventé par une fausse bibliothèque Google Play est refusé (21/11/2026).
  *
- * Toutes les réponses arrivent sur le fil principal (BillingClient les y renvoie).
+ * Google Play Billing 9 répond sur un fil d'arrière-plan : chaque réponse est ramenée sur le fil principal ([onMain]) avant de
+ * toucher à l'état ou à l'écran. Sans cela, l'écran du pass modifiait ses vues hors du fil principal : l'exception, avalée par
+ * la bibliothèque, laissait l'écran figé (bouton « Restaurer » sans effet visible, 06/12/2026).
  */
 class PremiumBilling(context: Context, private val listener: Listener) {
 
@@ -50,13 +54,30 @@ class PremiumBilling(context: Context, private val listener: Listener) {
     }
 
     private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * Vrai après [close] : les réponses encore en route ne touchent plus l'écran fermé ([report]). L'état, lui, est toujours mis
+     * à jour : un achat qui aboutit pendant la fermeture de l'écran active quand même le pack.
+     */
+    private var closed = false
+
+    /** Exécute [block] sur le fil principal. */
+    private fun onMain(block: () -> Unit) {
+        mainHandler.post(block)
+    }
+
+    /** Signale [state] à l'écran, s'il est encore ouvert. */
+    private fun report(state: State) {
+        if (!closed) listener.onStateChanged(state)
+    }
     private var productDetails: ProductDetails? = null
 
     /** Origine de l'ouverture de l'écran du pass, reprise par l'événement d'achat. */
     var source: String = "home"
 
     private val client: BillingClient = BillingClient.newBuilder(appContext)
-        .setListener { result, purchases -> onPurchasesUpdated(result, purchases) }
+        .setListener { result, purchases -> onMain { onPurchasesUpdated(result, purchases) } }
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
         .build()
 
@@ -73,7 +94,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
         if (connecting) return
         connecting = true
         client.startConnection(object : BillingClientStateListener {
-            override fun onBillingSetupFinished(result: BillingResult) {
+            override fun onBillingSetupFinished(result: BillingResult) = onMain {
                 connecting = false
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     val pending = waiting.toList()
@@ -82,11 +103,11 @@ class PremiumBilling(context: Context, private val listener: Listener) {
                 } else {
                     AppLog.w(TAG, "Google Play Billing indisponible : ${result.responseCode} ${result.debugMessage}")
                     waiting.clear()
-                    listener.onStateChanged(State.UNAVAILABLE)
+                    report(State.UNAVAILABLE)
                 }
             }
 
-            override fun onBillingServiceDisconnected() {
+            override fun onBillingServiceDisconnected() = onMain {
                 connecting = false // reconnexion à la prochaine demande
             }
         })
@@ -95,33 +116,37 @@ class PremiumBilling(context: Context, private val listener: Listener) {
     /** Relit les achats chez Google Play et met [PremiumPass] à jour. */
     fun refresh() = whenReady {
         val params = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()
-        client.queryPurchasesAsync(params) { result, purchases ->
-            if (result.responseCode != BillingClient.BillingResponseCode.OK) {
-                AppLog.w(TAG, "Lecture des achats impossible : ${result.responseCode} ${result.debugMessage}")
-                return@queryPurchasesAsync
-            }
-            val pass = purchases.filter { PremiumPass.PRODUCT_ID in it.products }
-            val bought = pass.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
-            val decisions = bought.map { it to trust(it) }
-            val owned = decisions.firstOrNull { it.second == PurchaseTrust.Decision.TRUSTED }?.first
-            if (owned == null && decisions.any { it.second == PurchaseTrust.Decision.UNKNOWN }) {
-                // Vérification impossible (clé illisible) : l'état connu reste tel quel, le pack n'est pas retiré aux vrais acheteurs.
-                listener.onStateChanged(State.ERROR)
-                return@queryPurchasesAsync
-            }
-            // Un achat refusé (signature fausse) ne compte pas : s'il n'y en a pas d'autre, le pack est retiré.
-            PremiumPass.setPurchased(appContext, owned != null)
-            owned?.let { trackIfNew(it, PurchaseTracking.VIA_REFRESH) }
-            owned?.let(::acknowledge)
-            listener.onStateChanged(
-                when {
-                    owned != null -> State.PURCHASED
-                    pass.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> State.PENDING
-                    decisions.isNotEmpty() -> State.ERROR // seulement des achats refusés
-                    else -> State.IDLE
-                },
-            )
+        client.queryPurchasesAsync(params) { result, purchases -> onMain { onPurchasesRead(result, purchases) } }
+    }
+
+    private fun onPurchasesRead(result: BillingResult, purchases: List<Purchase>) {
+        if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+            AppLog.w(TAG, "Lecture des achats impossible : ${result.responseCode} ${result.debugMessage}")
+            // Sans réponse, l'écran ne resterait pas sur « Restauration… » : l'erreur est affichée, l'état connu ne change pas.
+            report(State.ERROR)
+            return
         }
+        val pass = purchases.filter { PremiumPass.PRODUCT_ID in it.products }
+        val bought = pass.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        val decisions = bought.map { it to trust(it) }
+        val owned = decisions.firstOrNull { it.second == PurchaseTrust.Decision.TRUSTED }?.first
+        if (owned == null && decisions.any { it.second == PurchaseTrust.Decision.UNKNOWN }) {
+            // Vérification impossible (clé illisible) : l'état connu reste tel quel, le pack n'est pas retiré aux vrais acheteurs.
+            report(State.ERROR)
+            return
+        }
+        // Un achat refusé (signature fausse) ne compte pas : s'il n'y en a pas d'autre, le pack est retiré.
+        PremiumPass.setPurchased(appContext, owned != null)
+        owned?.let { trackIfNew(it, PurchaseTracking.VIA_REFRESH) }
+        owned?.let(::acknowledge)
+        report(
+            when {
+                owned != null -> State.PURCHASED
+                pass.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> State.PENDING
+                decisions.isNotEmpty() -> State.ERROR // seulement des achats refusés
+                else -> State.IDLE
+            },
+        )
     }
 
     /** Achat authentique de ce pack, pour cette application ? Voir [PurchaseTrust]. */
@@ -140,13 +165,15 @@ class PremiumBilling(context: Context, private val listener: Listener) {
             .build()
         val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()
         client.queryProductDetailsAsync(params) { result, details ->
-            if (result.responseCode != BillingClient.BillingResponseCode.OK) {
-                AppLog.w(TAG, "Prix du pass introuvable : ${result.responseCode} ${result.debugMessage}")
-                return@queryProductDetailsAsync
+            onMain {
+                if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                    AppLog.w(TAG, "Prix du pass introuvable : ${result.responseCode} ${result.debugMessage}")
+                    return@onMain
+                }
+                val found = details.productDetailsList.firstOrNull { it.productId == PremiumPass.PRODUCT_ID } ?: return@onMain
+                productDetails = found
+                if (!closed) found.oneTimePurchaseOfferDetails?.formattedPrice?.let(listener::onPriceLoaded)
             }
-            val found = details.productDetailsList.firstOrNull { it.productId == PremiumPass.PRODUCT_ID } ?: return@queryProductDetailsAsync
-            productDetails = found
-            found.oneTimePurchaseOfferDetails?.formattedPrice?.let(listener::onPriceLoaded)
         }
     }
 
@@ -154,7 +181,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
     fun purchase(activity: Activity) = whenReady {
         val details = productDetails
         if (details == null) {
-            listener.onStateChanged(State.UNAVAILABLE)
+            report(State.UNAVAILABLE)
             return@whenReady
         }
         val params = BillingFlowParams.newBuilder()
@@ -163,7 +190,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
         val result = client.launchBillingFlow(activity, params)
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
             AppLog.w(TAG, "Fenêtre de paiement non ouverte : ${result.responseCode} ${result.debugMessage}")
-            listener.onStateChanged(State.ERROR)
+            report(State.ERROR)
         }
     }
 
@@ -178,19 +205,19 @@ class PremiumBilling(context: Context, private val listener: Listener) {
                         PremiumPass.setPurchased(appContext, true)
                         trackIfNew(owned, PurchaseTracking.VIA_PURCHASE_FLOW)
                         acknowledge(owned)
-                        listener.onStateChanged(State.PURCHASED)
+                        report(State.PURCHASED)
                     }
-                    bought.isNotEmpty() -> listener.onStateChanged(State.ERROR) // achat refusé (signature) ou invérifiable
-                    pass.isNotEmpty() -> listener.onStateChanged(State.PENDING) // paiement en attente (espèces, virement…)
-                    else -> listener.onStateChanged(State.IDLE)
+                    bought.isNotEmpty() -> report(State.ERROR) // achat refusé (signature) ou invérifiable
+                    pass.isNotEmpty() -> report(State.PENDING) // paiement en attente (espèces, virement…)
+                    else -> report(State.IDLE)
                 }
             }
             // Déjà acheté : l'achat est relu chez Google Play et vérifié comme les autres, pas accepté sur parole.
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> refresh()
-            BillingClient.BillingResponseCode.USER_CANCELED -> listener.onStateChanged(State.CANCELLED)
+            BillingClient.BillingResponseCode.USER_CANCELED -> report(State.CANCELLED)
             else -> {
                 AppLog.w(TAG, "Achat échoué : ${result.responseCode} ${result.debugMessage}")
-                listener.onStateChanged(State.ERROR)
+                report(State.ERROR)
             }
         }
     }
@@ -229,13 +256,15 @@ class PremiumBilling(context: Context, private val listener: Listener) {
             .build()
         val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()
         client.queryProductDetailsAsync(params) { result, details ->
-            val found = if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                details.productDetailsList.firstOrNull { it.productId == PremiumPass.PRODUCT_ID }
-            } else {
-                null
+            onMain {
+                val found = if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    details.productDetailsList.firstOrNull { it.productId == PremiumPass.PRODUCT_ID }
+                } else {
+                    null
+                }
+                if (found != null) productDetails = found
+                action(found)
             }
-            if (found != null) productDetails = found
-            action(found)
         }
     }
 
@@ -251,6 +280,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
 
     /** À appeler quand l'écran se ferme. */
     fun close() {
+        closed = true
         waiting.clear()
         client.endConnection()
     }
