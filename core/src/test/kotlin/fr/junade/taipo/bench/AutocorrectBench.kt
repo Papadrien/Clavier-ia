@@ -10,6 +10,7 @@ import fr.junade.taipo.dictionary.InflectionRule
 import fr.junade.taipo.dictionary.InflectionRules
 import fr.junade.taipo.dictionary.KeyProximity
 import fr.junade.taipo.dictionary.NgramModel
+import fr.junade.taipo.dictionary.TypedTouches
 import fr.junade.taipo.suggestion.WordText
 import java.io.File
 import java.util.Random
@@ -36,6 +37,11 @@ object AutocorrectBench {
     private const val SAMPLES_PER_KIND = 1_000
     private const val VALID_SAMPLES = 5_000
     private const val MIN_FREQUENCY = 5L
+
+    /** Frappe simulée (voir [touchMeasures]) : mots fautifs par jeu, écart-type des appuis et hauteur d'une rangée (largeurs de touche). */
+    private const val TOUCH_SAMPLES = 2_000
+    private const val TOUCH_NOISE = 0.25
+    private const val TOUCH_ROW_HEIGHT = 1.25f
 
     /** Proximité des touches AZERTY de Taipo (mêmes rangées et mêmes poids que KeyboardLayout et PruneDictionaryTypos). */
     private val AZERTY: KeyProximity = run {
@@ -167,7 +173,13 @@ object AutocorrectBench {
         "tools/autocorrect-bench/it/sentences-ok.txt", "tools/autocorrect-bench/it/context-cases.tsv", baseline, accents,
     )
 
-    private fun portuguese(confidence: CorrectionConfidence, inflections: InflectionRules, accents: AccentPolicy, contextual: Boolean, baseline: String) = Profile(
+    private fun portuguese(
+        confidence: CorrectionConfidence,
+        inflections: InflectionRules,
+        accents: AccentPolicy,
+        contextual: Boolean,
+        baseline: String,
+    ) = Profile(
         KeyboardLanguage.PT, QWERTY, inflections, 91L, confidence,
         if (contextual) {
             { text, f ->
@@ -362,6 +374,7 @@ object AutocorrectBench {
         val changedSentences = sentenceMeasures(root, dictionary, metrics)
         val failingCases = contextMeasures(root, dictionary, metrics, details)
         heldoutMeasures(root, dictionary, frequencies, metrics, details)
+        touchMeasures(dictionary, frequencies, metrics, details)
 
         timings.sort()
         fun percentile(p: Double) = if (timings.isEmpty()) 0L else timings[minOf(timings.size - 1, (timings.size * p).toInt())]
@@ -411,6 +424,7 @@ object AutocorrectBench {
             var missed = 0
             var wrong = 0
             var onValidWord = 0
+            var rescued = 0
             val wrongExamples = ArrayList<String>()
             for (kind in Kind.values()) {
                 if (kind in GERMAN_ONLY && profile.language != KeyboardLanguage.DE) continue
@@ -438,6 +452,7 @@ object AutocorrectBench {
                     val t0 = System.nanoTime()
                     val result = dictionary.correctionFor(typo)
                     timings += (System.nanoTime() - t0) / 1_000
+                    if (!sameWord(result, word) && stripShows(dictionary, typo, word, null)) rescued++
                     when {
                         sameWord(result, word) -> {
                             ok++
@@ -462,6 +477,8 @@ object AutocorrectBench {
             metrics["typos.$setName.missed"] = percent(missed, total)
             metrics["typos.$setName.wrong"] = percent(wrong, total)
             metrics["typos.$setName.surMotValide"] = percent(onValidWord, total + onValidWord)
+            // Rapport Taipo / Gboard du 03/12/2026 : quand la correction échoue, le bon mot est-il au moins dans la bande avant l'espace ?
+            metrics["bande.typos.$setName.rattrapage.ok"] = percent(rescued, missed + wrong)
             details += "Fautes tombant sur un mot valide ($setName) : $onValidWord, non comptées dans ok/missed/wrong (le dictionnaire ne peut pas les voir)."
             details += "Exemples de mauvaises corrections ($setName) :"
             details += wrongExamples
@@ -881,6 +898,8 @@ object AutocorrectBench {
         var missed = 0
         var okWithout = 0
         var onValid = 0
+        var inStrip = 0
+        var stripRescued = 0
         val examples = ArrayList<String>()
         for (sentence in sentences) {
             for ((original, previous) in wordsWithPrevious(sentence)) {
@@ -895,6 +914,10 @@ object AutocorrectBench {
                     continue
                 }
                 val result = dictionary.correctionFor(typo, previousWord = previous)
+                if (stripShows(dictionary, typo, word, previous)) {
+                    inStrip++
+                    if (result?.lowercase() != word) stripRescued++
+                }
                 // Le mot attendu est en minuscules (phrase passée en minuscules) : « Paul » pour « paul » est juste.
                 when {
                     result?.lowercase() == word -> ok++
@@ -913,6 +936,10 @@ object AutocorrectBench {
         metrics["heldout.fautes.missed"] = percent(missed, total)
         metrics["heldout.fautes.sansContexte.ok"] = percent(okWithout, total)
         metrics["heldout.fautes.surMotValide"] = percent(onValid, total + onValid)
+        // Bande juste avant l'espace (rapport Taipo / Gboard du 03/12/2026) : bon mot présent ; et, parmi les fautes mal ou non corrigées,
+        // part que la bande rattrape (une touche).
+        metrics["bande.fautes.ok"] = percent(inStrip, total)
+        metrics["bande.fautes.rattrapage.ok"] = percent(stripRescued, wrong + missed)
         details += "Phrases mises de côté : $total fautes en contexte, mauvaises corrections :"
         details += examples
 
@@ -972,6 +999,8 @@ object AutocorrectBench {
         var saved = 0
         var withTypo = 0
         var foundWithTypo = 0
+        var targets = 0
+        var predicted = 0
         val missedExamples = ArrayList<String>()
         val timings = ArrayList<Long>()
         fun firstShown(typed: String, word: String, previous: String): Int? {
@@ -988,6 +1017,8 @@ object AutocorrectBench {
                 val word = original.lowercase()
                 if (previous == null || word.length < COMPLETION_MIN_LENGTH || !word.all { it.isLetter() }) continue
                 letters += word.length
+                targets++
+                if (dictionary.predictionsAfter(previous).any { it.lowercase() == word }) predicted++
                 firstShown(word, word, previous)?.let { saved += word.length - it }
                 val i = random.nextInt(2)
                 val options = profile.proximity.neighborsOf(word[i]).filter { it.isLetter() }.sorted()
@@ -1005,6 +1036,8 @@ object AutocorrectBench {
         }
         metrics["completion.frappesEconomisees.ok"] = percent(saved, letters)
         metrics["completion.fautes.ok"] = percent(foundWithTypo, withTypo)
+        // Mot suivant proposé avant toute lettre, sans habitudes (bigrammes livrés : voir Dictionary.predictionsAfter).
+        metrics["prediction.motSuivant.ok"] = percent(predicted, targets)
         timings.sort()
         if (timings.isNotEmpty()) {
             details +=
@@ -1012,6 +1045,116 @@ object AutocorrectBench {
         }
         details += "Complétion : mots jamais proposés malgré une faute au début :"
         details += missedExamples
+    }
+
+    /** Vrai si [word] figure dans la bande affichée pour [typed] juste avant l'espace. */
+    private fun stripShows(dictionary: Dictionary, typed: String, word: String, previous: String?): Boolean =
+        dictionary.suggestionSlotsFor(typed, previousWord = previous).any { it != null && it.text.lowercase() == word.lowercase() }
+
+    // ------------------------------------------------------------------
+    // Frappe simulée sur la disposition du clavier (04/12/2026)
+    // ------------------------------------------------------------------
+
+    /**
+     * Mots tapés lettre par lettre avec un doigt imprécis, sur la disposition de la langue (rangées et largeurs de touche de
+     * [Profile.proximity]) : chaque appui tombe autour du centre de la touche visée, avec un écart gaussien de [TOUCH_NOISE]
+     * largeur de touche, **horizontalement et verticalement** ; les rangées sont espacées de [TOUCH_ROW_HEIGHT] largeurs de touche
+     * (Taipo sur un téléphone de 411 dp). La touche saisie est celle sous le doigt (rangée d'après la hauteur, touche d'après la
+     * largeur, comme `KeyboardView.keyAt`) : un appui peut glisser sur la rangée du dessus ou du dessous. Une lettre sans touche
+     * propre (é en AZERTY, choisie dans une bulle) est saisie juste, sans position.
+     *
+     * Seuls les mots où au moins un appui est tombé sur une autre touche, sans former un mot valide, sont comptés. Chacun est
+     * corrigé deux fois : sans la position des appuis (`frappe.<jeu>.sansPosition.*`, l'autocorrection d'avant) et avec
+     * (`frappe.<jeu>.*`, comme Gboard : voir [TypedTouches]).
+     */
+    private fun touchMeasures(
+        dictionary: Dictionary,
+        frequencies: Map<String, Long>,
+        metrics: LinkedHashMap<String, Double>,
+        details: MutableList<String>,
+    ) {
+        if (profile.proximity.rowCount == 0) return
+        val pool = frequencies.keys.filter { w -> w.length >= 4 && w.all { it.isLetter() } }.sorted()
+        for (weighted in listOf(true, false)) touchSetMeasures(dictionary, pool, frequencies, weighted, metrics, details)
+    }
+
+    /** Un jeu de [touchMeasures] : mots courants ([weighted]) ou variés. */
+    private fun touchSetMeasures(
+        dictionary: Dictionary,
+        pool: List<String>,
+        frequencies: Map<String, Long>,
+        weighted: Boolean,
+        metrics: LinkedHashMap<String, Double>,
+        details: MutableList<String>,
+    ) {
+        val setName = if (weighted) "courants" else "varies"
+        val random = Random(SEED + if (weighted) 7 else 8)
+        val sampler = Sampler(pool, frequencies, weighted, random)
+        val without = IntArray(3) // ok, non corrigées, mauvaises
+        val with = IntArray(3)
+        var counted = 0
+        var onValidWord = 0
+        var attempts = 0
+        val changes = ArrayList<String>()
+        while (counted < TOUCH_SAMPLES && attempts++ < TOUCH_SAMPLES * 50) {
+            val word = sampler.next()
+            val (text, offsets) = typeWithTouches(word, random)
+            if (text == word) continue
+            if (dictionary.contains(text)) {
+                onValidWord++
+                continue
+            }
+            counted++
+            val plain = dictionary.correctionFor(text)
+            val placed = dictionary.correctionFor(text, touches = TypedTouches(text, offsets, TOUCH_ROW_HEIGHT))
+            without[outcome(plain, word, text)]++
+            with[outcome(placed, word, text)]++
+            val gained = sameWord(placed, word)
+            if (sameWord(plain, word) != gained && changes.size < 30) {
+                changes += "  [$setName] ${if (gained) "+" else "-"} $text -> sans position : $plain, avec : $placed (attendu $word)"
+            }
+        }
+        for ((prefix, counts) in listOf("frappe.$setName.sansPosition" to without, "frappe.$setName" to with)) {
+            metrics["$prefix.ok"] = percent(counts[0], counted)
+            metrics["$prefix.missed"] = percent(counts[1], counted)
+            metrics["$prefix.wrong"] = percent(counts[2], counted)
+        }
+        metrics["frappe.$setName.surMotValide"] = percent(onValidWord, counted + onValidWord)
+        details += "Frappe simulée ($setName) : corrections changées par la position des appuis (+ gagnée, - perdue) :"
+        details += changes
+    }
+
+    /** 0 : bien corrigé ; 1 : laissé tel quel ; 2 : remplacé par un autre mot. */
+    private fun outcome(result: String?, word: String, typed: String): Int = when {
+        sameWord(result, word) -> 0
+        result == null || result == typed -> 1
+        else -> 2
+    }
+
+    /**
+     * [word] tapé lettre par lettre avec un doigt imprécis (voir [touchMeasures]) : le texte saisi et, pour chaque lettre, l'écart de
+     * l'appui au centre de la touche saisie (null pour une lettre sans touche propre, saisie juste).
+     */
+    private fun typeWithTouches(word: String, random: Random): Pair<String, List<TypedTouches.Offset?>> {
+        val proximity = profile.proximity
+        val typed = StringBuilder()
+        val offsets = ArrayList<TypedTouches.Offset?>()
+        for (c in word) {
+            val center = proximity.keyCenter(c)
+            if (center == null) {
+                typed.append(c)
+                offsets += null
+                continue
+            }
+            val x = center.first + (random.nextGaussian() * TOUCH_NOISE).toFloat()
+            val y = center.second * TOUCH_ROW_HEIGHT + (random.nextGaussian() * TOUCH_NOISE).toFloat()
+            val row = Math.round(y / TOUCH_ROW_HEIGHT).coerceIn(0, proximity.rowCount - 1)
+            val hit = proximity.keyAt(x, row) ?: c
+            val hitCenter = proximity.keyCenter(hit) ?: center
+            typed.append(hit)
+            offsets += TypedTouches.Offset(x - hitCenter.first, y - hitCenter.second * TOUCH_ROW_HEIGHT)
+        }
+        return typed.toString() to offsets
     }
 
     private fun dataLines(file: File): List<String> =

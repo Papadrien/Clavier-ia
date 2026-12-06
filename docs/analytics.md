@@ -61,7 +61,7 @@ de l'appareil** (la doc du SDK le cite ; l'ancien client maison ne l'envoyait pa
 | `first_open` | aucune | `MainActivity.onCreate` via `Analytics.firstOpen`, une fois par installation |
 | `keyboard_used` | aucune | `TaipoIme.onKeyPressed` via `Analytics.keyboardUsed`, à la première touche tapée de la journée (jour local), une fois par jour |
 | `premium_paywall_shown` | `source` (`home`, `about`, `theme`, `prompts`, `clipboard_pin`) | `PremiumActivity.onCreate` |
-| `premium_purchased` | `source` (idem) | `PremiumBilling`, achat confirmé par Google Play |
+| `premium_purchased` | `source` (idem, fenêtre de paiement seulement), `via` (`purchase_flow` : fenêtre de paiement ; `refresh` : achat trouvé en relisant les achats, ex. paiement en attente terminé plus tard), `currency` (ISO 4217 en minuscules : `eur`, `usd`…), `price` (`2.99`), `price_cents` (`299`, centièmes de la devise) : montant payé, dans la devise affichée par Google Play (`PurchaseAmount`) | `PremiumBilling`, achat payé et authentique, une fois par achat : la première fois qu'il est vu non confirmé (`PurchaseTracking`) |
 
 Tranches de durée : `ai_action` `lt_1s`, `1_3s`, `3_10s`, `10_30s`, `gt_30s` ; `voice_input` `lt_5s`, `5_15s`, `15_60s`, `gt_60s`.
 

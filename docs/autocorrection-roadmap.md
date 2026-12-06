@@ -22,10 +22,12 @@ Corrigés au passage grâce au banc sur phrases : le possessif pluriel anglais (
 L'allemand, l'espagnol, l'italien, le portugais et le néerlandais ne changent pas : `contextWeight` 0, pas de pénalité de distance, pas de
 bigrammes.
 
-## Écarté
+## Point 3, modèle spatial à partir des points de contact (04/12/2026)
 
-**Point 3, modèle spatial à partir des points de contact** : pas nécessaire. Les largeurs de touches s'adaptent déjà à la probabilité de la
-lettre suivante (touches adaptatives, `NextLetterModel`), ce qui couvre l'essentiel du besoin.
+D'abord écarté au profit des touches adaptatives (`NextLetterModel`), jamais activées en release. Remplacé le 04/12/2026 par l'approche
+de Gboard : zones de touche fixes, et position de chaque appui dans sa touche transmise à l'autocorrection (`TypedTouches`,
+`KeyProximity.touchPenalty`), horizontalement et verticalement. Mesure : `frappe.*` du banc (voir docs/autocorrection-bench.md, section
+« Position des appuis »).
 
 ## Pour plus tard (point 7)
 

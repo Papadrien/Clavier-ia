@@ -17,6 +17,11 @@ import fr.junade.taipo.BuildConfig
 import fr.junade.taipo.PremiumPass
 import fr.junade.taipo.analytics.Analytics
 import fr.junade.taipo.analytics.AnalyticsEvents
+import fr.junade.taipo.analytics.AnalyticsPreferences
+import fr.junade.taipo.analytics.AnalyticsProps
+import fr.junade.taipo.analytics.PurchaseAmount
+import fr.junade.taipo.analytics.PurchaseTracking
+import java.security.MessageDigest
 
 /**
  * Achat du pass premium avec Google Play Billing. Utilisé par les écrans de l'application seulement (accueil, écran du pass) :
@@ -27,6 +32,8 @@ import fr.junade.taipo.analytics.AnalyticsEvents
  * - [loadPrice] lit le prix affiché dans la Play Console (promotion comprise), dans la monnaie de l'utilisateur.
  * - [purchase] ouvre la fenêtre de paiement de Google Play ; le résultat arrive dans [Listener.onStateChanged].
  * - Tout achat reçu est confirmé ([acknowledge]) : sans confirmation, Google Play le rembourse au bout de 3 jours.
+ * - Tout achat nouveau est mesuré ([trackIfNew]), qu'il arrive par la fenêtre de paiement ou par [refresh] (paiement en attente
+ *   terminé plus tard) : voir [PurchaseTracking].
  * - Un achat n'active le pack que si sa signature est vérifiée ([PurchaseVerifier], clé publique de la Play Console dans
  *   `BuildConfig.PLAY_LICENSE_KEY`) : un achat inventé par une fausse bibliothèque Google Play est refusé (21/11/2026).
  *
@@ -104,6 +111,7 @@ class PremiumBilling(context: Context, private val listener: Listener) {
             }
             // Un achat refusé (signature fausse) ne compte pas : s'il n'y en a pas d'autre, le pack est retiré.
             PremiumPass.setPurchased(appContext, owned != null)
+            owned?.let { trackIfNew(it, PurchaseTracking.VIA_REFRESH) }
             owned?.let(::acknowledge)
             listener.onStateChanged(
                 when {
@@ -168,8 +176,8 @@ class PremiumBilling(context: Context, private val listener: Listener) {
                 when {
                     owned != null -> {
                         PremiumPass.setPurchased(appContext, true)
+                        trackIfNew(owned, PurchaseTracking.VIA_PURCHASE_FLOW)
                         acknowledge(owned)
-                        Analytics.track(appContext, AnalyticsEvents.PREMIUM_PURCHASED, "source" to source)
                         listener.onStateChanged(State.PURCHASED)
                     }
                     bought.isNotEmpty() -> listener.onStateChanged(State.ERROR) // achat refusé (signature) ou invérifiable
@@ -184,6 +192,50 @@ class PremiumBilling(context: Context, private val listener: Listener) {
                 AppLog.w(TAG, "Achat échoué : ${result.responseCode} ${result.debugMessage}")
                 listener.onStateChanged(State.ERROR)
             }
+        }
+    }
+
+    /** Achats en cours d'envoi (fiche produit en lecture) : évite un double envoi avant qu'ils soient retenus. */
+    private val sending = HashSet<String>()
+
+    /**
+     * Envoie [AnalyticsEvents.PREMIUM_PURCHASED] pour un achat payé et authentique, une seule fois ([PurchaseTracking]). [via] :
+     * fenêtre de paiement ou relecture ; `source` (écran d'où vient l'achat) n'est connue que dans la fenêtre de paiement.
+     * Montant et devise : ceux de la fiche du pass chez Google Play (lue si l'écran ne l'a pas encore fait).
+     */
+    private fun trackIfNew(purchase: Purchase, via: String) {
+        val id = purchaseId(purchase.purchaseToken)
+        val preferences = AnalyticsPreferences(appContext)
+        if (!PurchaseTracking.shouldSend(id, purchase.isAcknowledged, preferences.sentPurchases + sending)) return
+        sending += id
+        withProductDetails { details ->
+            val offer = details?.oneTimePurchaseOfferDetails
+            val amount = offer?.let { PurchaseAmount.props(it.priceAmountMicros, it.priceCurrencyCode) }.orEmpty()
+            val origin = if (via == PurchaseTracking.VIA_PURCHASE_FLOW) listOf("source" to source) else emptyList()
+            val props = AnalyticsProps.of(origin + ("via" to via) + amount)
+            if (Analytics.track(appContext, AnalyticsEvents.PREMIUM_PURCHASED, props)) {
+                preferences.sentPurchases = PurchaseTracking.remember(preferences.sentPurchases, id)
+            }
+            sending -= id
+        }
+    }
+
+    /** Fiche du pass chez Google Play (déjà lue, ou lue maintenant) ; null si elle est introuvable. */
+    private fun withProductDetails(action: (ProductDetails?) -> Unit) {
+        productDetails?.let { return action(it) }
+        val product = QueryProductDetailsParams.Product.newBuilder()
+            .setProductId(PremiumPass.PRODUCT_ID)
+            .setProductType(BillingClient.ProductType.INAPP)
+            .build()
+        val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()
+        client.queryProductDetailsAsync(params) { result, details ->
+            val found = if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                details.productDetailsList.firstOrNull { it.productId == PremiumPass.PRODUCT_ID }
+            } else {
+                null
+            }
+            if (found != null) productDetails = found
+            action(found)
         }
     }
 
@@ -205,5 +257,12 @@ class PremiumBilling(context: Context, private val listener: Listener) {
 
     private companion object {
         const val TAG = "PremiumBilling"
+
+        /** Empreinte courte du jeton d'achat : retenue sur l'appareil à la place du jeton lui-même. */
+        fun purchaseId(token: String): String {
+            if (token.isEmpty()) return ""
+            val digest = MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
+            return digest.take(8).joinToString("") { "%02x".format(it) }
+        }
     }
 }

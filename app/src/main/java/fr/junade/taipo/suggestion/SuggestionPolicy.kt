@@ -1,6 +1,7 @@
 package fr.junade.taipo.suggestion
 
 import android.text.InputType
+import fr.junade.taipo.clipboard.NumericPaste
 
 /**
  * Stories 1.16 et 1.17 : dans quels champs la barre propose des suggestions (emoji et mots). Comme sur Gboard
@@ -72,11 +73,24 @@ object SuggestionPolicy {
      * accepte aussi les champs e-mail, URL ou filtre, où coller est justement utile, et les champs de mot de passe (texte
      * ou code PIN numérique) : on y colle souvent un mot de passe ou un code copié depuis un gestionnaire. Une copie signalée
      * sensible (Bitwarden…) y reste masquée (« •••• »), comme ailleurs. Le panneau Smart Clipboard s'y ouvre aussi
-     * (16/11/2026, voir `SensitiveFieldPolicy`).
+     * (16/11/2026, voir `SensitiveFieldPolicy`). Champs numériques (nombre, téléphone, date) : proposée aussi, si la copie y
+     * entre telle quelle ([numericPasteField], 29/11/2026).
      */
     fun allowsPasteSuggestion(inputType: Int): Boolean = when (inputType and InputType.TYPE_MASK_CLASS) {
-        InputType.TYPE_CLASS_TEXT -> true
-        InputType.TYPE_CLASS_NUMBER -> inputType and InputType.TYPE_MASK_VARIATION == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        InputType.TYPE_CLASS_TEXT, InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME -> true
         else -> false
+    }
+
+    /**
+     * Champ numérique (29/11/2026) : la puce de collage n'y propose qu'une copie qui y entre telle quelle ([NumericPaste.fits]).
+     * Null dans un champ de texte, et pour un code PIN (mot de passe numérique) : on y colle un code copié depuis un
+     * gestionnaire, souvent signalé sensible, comme avant.
+     */
+    fun numericPasteField(inputType: Int): NumericPaste.Field? = when (inputType and InputType.TYPE_MASK_CLASS) {
+        InputType.TYPE_CLASS_NUMBER ->
+            if (inputType and InputType.TYPE_MASK_VARIATION == InputType.TYPE_NUMBER_VARIATION_PASSWORD) null else NumericPaste.Field.NUMBER
+        InputType.TYPE_CLASS_PHONE -> NumericPaste.Field.PHONE
+        InputType.TYPE_CLASS_DATETIME -> NumericPaste.Field.DATETIME
+        else -> null
     }
 }

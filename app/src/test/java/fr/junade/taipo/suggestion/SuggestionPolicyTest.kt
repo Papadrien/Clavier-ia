@@ -1,7 +1,10 @@
 package fr.junade.taipo.suggestion
 
 import android.text.InputType
+import fr.junade.taipo.clipboard.NumericPaste
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -99,11 +102,21 @@ class SuggestionPolicyTest {
             InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
         ).forEach { assertTrue(SuggestionPolicy.allowsPasteSuggestion(text or it), "variation $it") }
-        // Code PIN (mot de passe numérique) : oui ; autre champ numérique, téléphone : non.
+        // Champs numériques (29/11/2026) : oui, la copie y est filtrée (numericPasteField) ; code PIN : oui, sans filtre.
         assertTrue(SuggestionPolicy.allowsPasteSuggestion(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD))
-        assertFalse(SuggestionPolicy.allowsPasteSuggestion(InputType.TYPE_CLASS_NUMBER))
-        assertFalse(SuggestionPolicy.allowsPasteSuggestion(InputType.TYPE_CLASS_PHONE))
+        assertTrue(SuggestionPolicy.allowsPasteSuggestion(InputType.TYPE_CLASS_NUMBER))
+        assertTrue(SuggestionPolicy.allowsPasteSuggestion(InputType.TYPE_CLASS_PHONE))
+        assertTrue(SuggestionPolicy.allowsPasteSuggestion(InputType.TYPE_CLASS_DATETIME))
         assertFalse(SuggestionPolicy.allowsPasteSuggestion(0))
+    }
+
+    @Test
+    fun `la copie est filtree dans les champs numeriques sauf le code PIN`() {
+        assertEquals(NumericPaste.Field.NUMBER, SuggestionPolicy.numericPasteField(InputType.TYPE_CLASS_NUMBER))
+        assertEquals(NumericPaste.Field.PHONE, SuggestionPolicy.numericPasteField(InputType.TYPE_CLASS_PHONE))
+        assertEquals(NumericPaste.Field.DATETIME, SuggestionPolicy.numericPasteField(InputType.TYPE_CLASS_DATETIME))
+        assertNull(SuggestionPolicy.numericPasteField(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD))
+        assertNull(SuggestionPolicy.numericPasteField(InputType.TYPE_CLASS_TEXT))
     }
 
     @Test

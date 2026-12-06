@@ -47,12 +47,13 @@ internal class PromptKeyHandler(
         // d'être tapé (jamais à Entrée, qui envoie le prompt) : voir [AutocorrectionMemory.onKey].
         val autocorrection = if (autocorrections.onKey(key, SystemClock.uptimeMillis())) applyAutocorrection() else null
 
-        // Double espace : l'espace précédente devient « . » (la correction d'un mot, elle, passe avant).
+        // Double espace : l'espace précédente devient « . » (la correction d'un mot, elle, passe avant) ; ponctuation tapée
+        // après « mot » + espace : elle passe devant l'espace (« mot. »).
         val doubleSpace = key.action == KeyAction.Space && autocorrection == null && FieldType.TEXT.doubleSpacePeriod
-        val doubleSpaceContext = if (doubleSpace) prompt.buffer.textBeforeCursor.takeLast(2) else null
+        val spacingContext = if (doubleSpace || TypingRules.isPunctuationKey(key)) prompt.buffer.textBeforeCursor.takeLast(2) else null
 
         // Le contrôleur gère aussi Maj, le verrouillage des majuscules et la bascule des symboles.
-        val result = controller.onKey(key, doubleSpaceContext, SystemClock.uptimeMillis())
+        val result = controller.onKey(key, spacingContext, SystemClock.uptimeMillis())
         // La suppression précède l'insertion (double espace : on retire l'espace avant d'ajouter ". ").
         if (result.deleteBefore > 0) {
             if (key.action == KeyAction.Backspace) prompt.buffer.backspace() else prompt.buffer.deleteBefore(result.deleteBefore)
@@ -157,7 +158,7 @@ internal class PromptKeyHandler(
         val typed = typedBefore + wordAfter
         if (typed.isEmpty()) return
         val spaceAfter = textAfter.getOrNull(wordAfter.length) == ' '
-        val separator = TypingRules.separatorAfterSuggestion(textAfter, wordAfter) // pas d'espace ajoutée devant une virgule
+        val separator = TypingRules.separatorAfterSuggestion(textAfter, wordAfter, controller.state.language) // pas d'espace devant « , » ou « . »
         ime.haptic()
         // Le mot tel que tapé peut différer du mot affiché à gauche : forme d'origine d'un mot déjà corrigé.
         if (suggestion.kind != WordSuggestion.Kind.TYPED || wordAfter.isNotEmpty() || suggestion.text != typed) {

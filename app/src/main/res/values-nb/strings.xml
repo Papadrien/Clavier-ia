@@ -153,6 +153,8 @@
     <string name="keyboard_settings_height_extra_large">Ekstra stor (120%)</string>
     <string name="keyboard_settings_swipe_typing_switch">Sveipeskriving</string>
     <string name="keyboard_settings_swipe_typing_description">Dra fingeren fra bokstav til bokstav uten å løfte den: ordet skrives når du løfter den. Trykk på et forslag for å bytte; ⌫ rett etterpå sletter hele ordet.</string>
+    <string name="keyboard_settings_touch_position_switch">Posisjon i tasten (debug)</string>
+    <string name="keyboard_settings_touch_position_description">På: autokorrektur tar hensyn til hvor fingeren treffer hver tast. Av: autokorrektur som før, for å sammenligne. Alltid på i den publiserte versjonen.</string>
     <string name="keyboard_settings_habits_switch">Lær av vanene mine</string>
     <string name="keyboard_settings_habits_description">Tastaturet husker rettingene du angrer, og e-postadressene dine, kryptert og bare på denne enheten.</string>
     <string name="keyboard_settings_habits_clear">Tøm rettevanene mine</string>
@@ -580,10 +582,6 @@
     <string name="dictionary_failed_system_stop">Android avbrøt nedlastingen. Trykk på Prøv igjen.</string>
     <string name="dictionary_failed_other">Nedlastingen mislyktes. Prøv igjen.</string>
     <string name="digit_swipe_tip">Raskere: sveip nedover på tasten</string>
-    <string name="keyboard_settings_touch_title">Skrivepresisjon</string>
-    <string name="keyboard_settings_touch_switch">Tilpassede tasteområder</string>
-    <string name="keyboard_settings_touch_description">De mest sannsynlige bokstavene blir litt lettere å treffe. Beregnes på enheten, ingenting lagres.</string>
-    <string name="keyboard_settings_touch_zones_debug">Vis tasteområder (debug)</string>
     <string name="theme_title">Utseende</string>
     <string name="theme_section_keyboard">Tastatur</string>
     <string name="theme_choice_system">System</string>

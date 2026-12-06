@@ -22,6 +22,10 @@ appris : ni habitudes, ni dictionnaire personnel. Tirages reproductibles (graine
 | `longues.<jeu>.deux/trois.ok / wrong` | mots de 8 lettres ou plus abîmés par 2 ou 3 erreurs aléatoires : bien rétablis / remplacés par un autre mot (hors totaux `typos.*`) | `ok` plus haut, `wrong` plus bas |
 | `inconnus.<jeu>.faux` | mots courants retirés des listes puis tapés (imitent prénoms, argot, termes techniques) et remplacés par un autre mot | plus bas = mieux ; borne pessimiste, à lire d'une phase à l'autre |
 | `accentfaute.<jeu>.ok / wrong` | mot accentué tapé sans ses accents ET avec une faute de frappe (« delws » pour « děláš »), 1 000 tirages, hors des totaux `typos.*` (19/11/2026) | `ok` plus haut, `wrong` plus bas |
+| `bande.typos.<jeu>.rattrapage.ok` | fautes de `typos.*` mal ou non corrigées dont le bon mot est quand même dans la bande juste avant l'espace (03/12/2026) | plus haut = mieux |
+| `bande.fautes.ok`, `bande.fautes.rattrapage.ok` | fautes des phrases mises de côté : bon mot dans la bande avant l'espace ; et, parmi celles mal ou non corrigées, part que la bande rattrape (03/12/2026) | plus haut = mieux |
+| `frappe.<jeu>.ok / missed / wrong` | 2 000 mots tapés avec un doigt imprécis sur la disposition de la langue (appuis gaussiens autour du centre de la touche visée, dans les deux directions) dont au moins un appui tombe sur une autre touche, corrigés avec la position des appuis ; `frappe.<jeu>.sansPosition.*` : les mêmes, sans la position (04/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `prediction.motSuivant.ok` | mots de 6 lettres et plus des phrases mises de côté proposés après l'espace qui les précède, avant toute lettre, sans habitudes (bigrammes livrés, 03/12/2026) | plus haut = mieux |
 
 Deux jeux de mots : **courants** (tirés au prorata de la fréquence : ce que l'on tape vraiment) et **varies** (tirés
 uniformément parmi les mots proposables : plus difficile). Le temps de `correctionFor` est affiché (p50, p95, p99, max) mais
@@ -632,3 +636,139 @@ le moins de mauvaises corrections sur les phrases réelles, à 0,5 point près d
 Références écrites (`tools/autocorrect-bench/<code>/baseline.txt`) et vérifiées par `AutocorrectBaselineTest`. Piste suivante : règles de
 contexte par langue (à écrire avec des locuteurs natifs), en commençant par le roumain (le plus de mauvaises corrections).
 
+
+## Accent léger dans les fautes à plusieurs erreurs (29/11/2026)
+
+Signalé : « onserer » n'était pas corrigé en « insérer » (o pour i, accent oublié). L'accent oublié coûtait autant qu'une touche
+voisine (2) : « insérer » était à égalité de coût avec des mots plus fréquents à deux touches voisines, et la marge restait sous le
+seuil. Désormais, pour un candidat à deux erreurs ou plus, un accent oublié ou mal mis coûte 1 (`Dictionary.accentAwareCost`), dans
+les langues où l'accent se met par appui long (`AccentPolicy.lightAccentSlips` : français et anglais, espagnol, portugais, italien,
+allemand).
+
+Essais écartés : le même coût de 1 appliqué aussi aux fautes simples fait reculer toutes les langues (les mots accentués passent
+devant les lettres oubliées, `typos.courants.oubli.ok` fr 79,1 -> 77,6) ; appliqué aux langues nordiques (å, ä, ö, æ, ø ont leur
+touche), il fait reculer le suédois, le finnois et le norvégien.
+
+| Mesure | avant | après |
+|---|---|---|
+| `accentfaute.courants.ok` fr / es / pt / de | 45,1 / 34,9 / 51,4 / 49,1 | 56,7 / 45,5 / 57,4 / 54,2 |
+| `accentfaute.varies.ok` fr / es / pt / de | 51,7 / 49,6 / 61,0 / 71,0 | 68,5 / 68,9 / 75,9 / 77,1 |
+| `accentfaute.courants.wrong` fr | 36,5 | 31,7 |
+| `longues.varies.trois.wrong` fr | 14,67 | 15,67 |
+| `longues.courants.deux.wrong` fr | 6,67 | 7,0 |
+| `inconnus.courants.faux` fr | 74,33 | 74,67 |
+
+Phrases justes et cas de contexte inchangés. Références régénérées : fr, en, es, de, pt (l'anglais et l'espagnol avaient aussi
+des gains antérieurs non enregistrés).
+
+## Habitudes plafonnées et inversion avec accent (29/11/2026)
+
+Signalé : « quo » corrigé en « que » au lieu de « qui », « en peice » en « en place » au lieu de « en pièce ». Le contexte appris
+(1e5 par unité de ln) et l'usage (1e3) écrasaient la plausibilité au clavier, et, depuis le score unique (point 2), même la
+distance : avec 800 « que » tapés, « quo » -> « que » (o et e éloignés) gagnait avec une marge de 960. Désormais (`CandidateScore`),
+une paire acceptée garde son poids ; le contexte vaut 9 à 10,5 et l'usage 5 à 7, en tout moins que l'écart entre une touche voisine
+et une touche éloignée (20). Une inversion avec un accent oublié (« peice » / « pièce ») reçoit le bonus d'inversion.
+
+Banc (sans habitudes) : seul `accentfaute` bouge, fr 56,7 -> 57,0 (courants) et 68,5 -> 69,4 (variés), gains semblables en pt et
+de ; es `accentfaute.courants.wrong` 48,1 -> 48,2 (référence es régénérée). Habitudes : `HabitPlausibilityTest`.
+
+## Bande, complétion et mot suivant : suites du comparatif avec Gboard (03/12/2026)
+
+Le banc français rejoué sur Gboard (téléphone réel, mêmes cas) montrait que Gboard corrige moins que Taipo mais rattrape mieux par
+sa bande : quand il ne corrige pas, le bon mot est au centre de sa bande 8 fois sur 10 ; Taipo ne montrait que des complétions du
+début tapé (« nouss » -> pousse, pousser, poussé). Il complétait aussi plus tôt (2 lettres en médiane contre 4) et proposait un mot
+suivant sans rien avoir appris. Changements :
+
+- **Lettre en trop après un s, x ou z** (`InflectionRule`) : « nouss », « danss », « moinss » étaient lus comme des pluriels de mots
+  connus, donc jamais corrigés. Un mot terminé par s, x ou z ne prend plus de « s » ni de « x » de pluriel, et le pluriel en « x » du
+  français ne suit que « au », « eu », « ou », « œu » (« avecx » n'est plus un pluriel). Corrige aussi « detailss » -> « détailss ».
+  Test modifié : `InflectionRulesTest` lisait « less » comme « les » + « s ».
+- **Correction proposée** (`Dictionary.correctionOrProposalFor`) : quand la décision de déclenchement écarte le meilleur candidat
+  (marge trop faible, mot court à deux erreurs sans contexte, nom propre probable), il est montré au centre de la bande en simple
+  suggestion, à toucher, comme le participe non automatique. Rien ne change à l'espace.
+- **Candidat suivant** : à côté d'une correction appliquée d'un mot qui ne commence aucun mot connu, la case de droite montre le
+  candidat suivant (« soint » -> [soint, **sont**, soient]) au lieu d'une complétion du mot fautif.
+- **Arbitrage** (`DictionarySuggestions.SWAP_MARGIN`) : la correction proposée et le candidat suivant ne prennent la place d'une
+  complétion que s'ils sont au moins e fois plus probables qu'elle après le mot précédent (ln fréquence + bigrammes). Sans cette avance,
+  la complétion malgré une faute au début reculait en suédois, danois, norvégien et anglais (un mot encore en cours de frappe perdait sa
+  complétion).
+- **Complétions selon le mot précédent** (`Dictionary.contextualCompletions`) : les 40 complétions les plus fréquentes sont reclassées
+  par ln(fréquence) + bonus des bigrammes livrés. « J'ai ap » propose « appris » avant « après ».
+- **Mot suivant sans habitudes** (`Dictionary.predictionsAfter`, `NextWordSlots`) : après une espace, les emplacements que les
+  habitudes laissent libres reçoivent les mots qui suivent le plus souvent le mot précédent d'après les bigrammes (parmi les 3 000 mots
+  les plus fréquents, au moins 2 paires vues). Rien n'est appris : proposé aussi en navigation privée, comme les complétions. Calculé
+  hors du thread principal (0,8 ms par appel sur un Mac), gardé pour les 64 derniers contextes.
+
+Banc avant -> après (références régénérées pour les 15 langues ; celles du danois, du norvégien, du suédois, du finnois et du portugais
+n'avaient pas enregistré des gains antérieurs de develop) :
+
+| Mesure | fr | en | es | pt | it | sv | da | nb |
+|---|---|---|---|---|---|---|---|---|
+| `typos.courants.ok` | 93,34 -> 94,50 | 93,12 -> 93,63 | 93,33 -> 93,95 | 93,80 -> 94,57 | = | = | = | = |
+| `typos.courants.doublon.ok` | 90,7 -> 96,5 | 92,5 -> 95,3 | 94,2 -> 97,3 | 92,9 -> 97,0 | = | = | = | = |
+| `heldout.fautes.ok` | 93,68 -> 94,93 | 95,19 -> 95,49 | – | 95,82 -> 96,39 | = | = | = | = |
+| `bande.typos.courants.rattrapage.ok` | 35,8 -> 47,3 | 29,1 -> 44,8 | 35,5 -> 51,2 | 36,8 -> 57,1 | 36,5 -> 49,4 | 37,9 -> 47,1 | 32,2 -> 47,2 | 29,1 -> 49,5 |
+| `bande.fautes.rattrapage.ok` | 23,7 -> 33,9 | 22,7 -> 42,8 | – | 27,1 -> 47,4 | 37,1 -> 55,1 | 15,0 -> 41,8 | 20,5 -> 42,4 | 29,2 -> 52,1 |
+| `completion.frappesEconomisees.ok` | 43,4 -> 61,0 | 47,0 -> 60,4 | – | 41,4 -> 56,7 | 43,8 -> 60,3 | 44,1 -> 54,5 | 45,9 -> 55,4 | 41,2 -> 47,1 |
+| `completion.fautes.ok` | 87,5 -> 90,6 | 93,85 -> 93,85 | – | 86,1 -> 88,6 | 90,3 -> 92,8 | 85,2 -> 86,1 | 80,2 -> 82,6 | 73,4 -> 74,1 |
+| `prediction.motSuivant.ok` | 0 -> 4,0 | 0 -> 3,3 | – | 0 -> 3,4 | 0 -> 6,0 | 0 -> 5,5 | 0 -> 3,0 | 0 -> 2,2 |
+
+Les autres langues gagnent de même (complétion pl 34 -> 44 %, fi 33 -> 41 %, ro 42 -> 50 % ; rattrapage de la bande +9 à +28
+points). Mots justes, phrases justes et cas de contexte inchangés dans toutes les langues. Seul recul : `accentfaute.varies.wrong` en
+anglais, 85,2 -> 85,3 (un cas sur 1 000 : un mot terminé par « ss » n'est plus pris pour un pluriel valide et reçoit une correction).
+
+Non fait : préférer la forme accentuée quand un accent oublié s'ajoute à une faute (« paarle » : « parle » ou « parlé » ?), ambigu sans
+la phrase ; la position du doigt sur la touche (Gboard corrige 41 % des mots isolés avec des appuis réalistes, 26 % au centre exact),
+qui demande de transmettre les coordonnées de l'appui au correcteur.
+
+## Position des appuis, comme Gboard (04/12/2026)
+
+Les zones de frappe adaptatives (agrandir la zone des lettres probables) sont retirées : chaque touche garde sa zone fixe. À la place,
+comme Gboard, le clavier retient où le doigt est tombé dans chaque touche (`KeyboardView.lastKeyTouch`, `TouchTrail`) et l'autocorrection
+en tient compte (`TypedTouches`, `KeyProximity.touchPenalty`) :
+
+- l'appui est un écart au centre de la touche saisie, horizontal et vertical, en largeurs de touche ; la hauteur d'une rangée (même
+  unité) place les rangées de la disposition réelle les unes par rapport aux autres (rangée de chiffres comprise) ;
+- pour chaque lettre qu'un candidat remplace, l'écart de log-vraisemblance entre sa touche et la touche saisie, avec un nuage d'appui
+  gaussien de même écart-type dans les deux directions (`KeyProximity.TOUCH_SIGMA` = 0,5 largeur de touche), est retranché du score
+  (`CandidateScore.TOUCH` = 1, l'unité de la fréquence). Un appui au bord de « e », côté « r », rend « r » presque gratuit ; vers le bas,
+  c'est « d » ; en plein centre, tout remplacement de « e » coûte ;
+- les lettres oubliées, en trop ou inversées ne changent pas (le coût d'édition les juge déjà) ; sans position (bulle, collage, mot
+  glissé, mot changé autrement que par la frappe), rien ne change. Une lettre qui a sa touche (å, ö, ñ) garde son centre.
+
+Banc : nouvelle mesure `frappe.*` (voir le tableau). Les appuis simulés ont un écart-type de 0,25 largeur de touche dans les deux
+directions, et des rangées 1,25 fois plus hautes que les touches ne sont larges (Taipo sur un téléphone de 411 dp). Toutes les autres
+mesures sont identiques à la référence précédente, dans les 15 langues.
+
+| Langue | `frappe.courants.ok` sans → avec position | `.wrong` | `frappe.varies.ok` | `.wrong` |
+|---|---|---|---|---|
+| fr | 89,75 → 90,30 | 4,60 → 4,80 | 91,80 → 92,85 | 5,35 → 5,05 |
+| en | 89,25 → 89,65 | 4,70 → 4,65 | 90,05 → 91,55 | 5,05 → 4,05 |
+| es | 91,30 → 91,95 | 4,90 → 5,15 | 91,15 → 92,70 | 5,25 → 4,60 |
+| de | 91,60 → 92,10 | 6,95 → 6,45 | 93,10 → 93,70 | 4,05 → 3,45 |
+| it | 91,10 → 92,80 | 4,25 → 3,30 | 92,80 → 94,65 | 3,90 → 2,80 |
+| pt | 89,85 → 90,70 | 3,80 → 3,55 | 92,75 → 93,65 | 4,10 → 3,70 |
+| nl | 91,10 → 91,95 | 4,40 → 4,15 | 92,45 → 93,70 | 3,95 → 3,90 |
+| pl | 94,60 → 95,15 | 2,20 → 2,25 | 93,50 → 94,90 | 3,00 → 2,50 |
+| ro | 86,95 → 88,05 | 7,35 → 7,55 | 88,75 → 90,35 | 6,30 → 6,25 |
+| cs | 91,95 → 92,60 | 4,05 → 4,00 | 93,40 → 94,30 | 3,20 → 3,15 |
+| hu | 93,35 → 94,30 | 3,25 → 3,20 | 93,75 → 94,70 | 2,55 → 2,40 |
+| sv | 89,65 → 91,20 | 5,00 → 4,70 | 89,60 → 92,00 | 5,55 → 4,25 |
+| da | 88,15 → 88,50 | 4,65 → 4,65 | 89,10 → 90,80 | 5,45 → 4,95 |
+| nb | 87,60 → 88,50 | 5,90 → 5,70 | 89,65 → 90,95 | 5,75 → 5,10 |
+| fi | 90,55 → 91,65 | 3,90 → 3,80 | 92,15 → 93,85 | 3,75 → 2,85 |
+
+Gain partout sur les bonnes corrections (+0,4 à +2,4 points). Les mauvaises corrections baissent presque partout ; elles montent un peu
+sur les mots courants en français, espagnol, polonais et roumain (+0,05 à +0,25 point) : des mots que la position fait corriger au lieu de
+les laisser, pas toujours vers le bon.
+
+Réglage de l'écart-type du modèle (français, 4 000 mots par jeu) : 0,25 dégrade (`courants.wrong` 4,75 → 6,05), 0,35 est neutre, 0,5 et
+0,8 gagnent ; 0,5 retenu (meilleur sur les mots variés). L'écart-type et le poids du score sont un seul et même réglage.
+
+Réglage : toujours active en release. Dans le build debug, l'interrupteur « Position dans la touche (debug) » (Paramètres du clavier >
+Saisie intelligente, actif par défaut) la coupe pour comparer les deux autocorrections à l'usage
+(`KeyboardPreferences.isTouchPositionEnabled`).
+
+Limites : les appuis simulés sont sans biais (le vrai pouce tombe souvent un peu bas ou de côté) ; un appui hors des rangées de lettres est
+ramené à la rangée la plus proche (pas d'espace ni de rangée de chiffres simulées) ; un appui sur Maj ou Effacer compte pour la lettre la
+plus proche. À valider sur appareil.

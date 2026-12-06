@@ -153,6 +153,8 @@
     <string name="keyboard_settings_height_extra_large">Muy grande (120 %)</string>
     <string name="keyboard_settings_swipe_typing_switch">Escritura deslizando</string>
     <string name="keyboard_settings_swipe_typing_description">Desliza el dedo de letra en letra sin levantarlo: la palabra se escribe al levantarlo. Toca una sugerencia para cambiarla; ⌫ justo después borra la palabra entera.</string>
+    <string name="keyboard_settings_touch_position_switch">Posición en la tecla (debug)</string>
+    <string name="keyboard_settings_touch_position_description">Activado: la autocorrección tiene en cuenta dónde cae el dedo en cada tecla. Desactivado: autocorrección anterior, para comparar. Siempre activo en la versión publicada.</string>
     <string name="keyboard_settings_habits_switch">Aprender de mis hábitos</string>
     <string name="keyboard_settings_habits_description">El teclado recuerda las correcciones que deshaces y tus direcciones de correo, cifradas y solo en este dispositivo.</string>
     <string name="keyboard_settings_habits_clear">Borrar mis hábitos de corrección</string>
@@ -584,10 +586,6 @@
     <string name="dictionary_failed_system_stop">Android ha interrumpido la descarga. Toca Reintentar.</string>
     <string name="dictionary_failed_other">La descarga ha fallado. Inténtalo de nuevo.</string>
     <string name="digit_swipe_tip">Más rápido: desliza hacia abajo en la tecla</string>
-    <string name="keyboard_settings_touch_title">Precisión al escribir</string>
-    <string name="keyboard_settings_touch_switch">Zonas de tecla adaptativas</string>
-    <string name="keyboard_settings_touch_description">Las letras más probables son un poco más fáciles de pulsar. Se calcula en el dispositivo y no se guarda nada.</string>
-    <string name="keyboard_settings_touch_zones_debug">Mostrar las zonas de tecla (depuración)</string>
     <string name="theme_title">Apariencia</string>
     <string name="theme_section_keyboard">Teclado</string>
     <string name="theme_choice_system">Sistema</string>

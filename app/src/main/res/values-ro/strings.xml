@@ -153,6 +153,8 @@
     <string name="keyboard_settings_height_extra_large">Foarte mare (120%)</string>
     <string name="keyboard_settings_swipe_typing_switch">Tastare prin glisare</string>
     <string name="keyboard_settings_swipe_typing_description">Glisează degetul de la o literă la alta fără să-l ridici: cuvântul se scrie când îl ridici. Atinge o sugestie pentru a-l schimba; ⌫ imediat după șterge tot cuvântul.</string>
+    <string name="keyboard_settings_touch_position_switch">Poziția în tastă (debug)</string>
+    <string name="keyboard_settings_touch_position_description">Activat: corectarea automată ține cont de locul în care atinge degetul fiecare tastă. Dezactivat: corectarea de dinainte, pentru comparație. Mereu activ în versiunea publicată.</string>
     <string name="keyboard_settings_habits_switch">Învață din obiceiurile mele</string>
     <string name="keyboard_settings_habits_description">Tastatura reține corecturile pe care le anulezi și adresele tale de e-mail, criptat, doar pe acest dispozitiv.</string>
     <string name="keyboard_settings_habits_clear">Șterge obiceiurile mele de corectare</string>
@@ -584,10 +586,6 @@
     <string name="dictionary_failed_system_stop">Android a întrerupt descărcarea. Atinge Reîncearcă.</string>
     <string name="dictionary_failed_other">Descărcarea a eșuat. Încearcă din nou.</string>
     <string name="digit_swipe_tip">Mai rapid: glisează în jos pe tastă</string>
-    <string name="keyboard_settings_touch_title">Precizia tastării</string>
-    <string name="keyboard_settings_touch_switch">Zone adaptive ale tastelor</string>
-    <string name="keyboard_settings_touch_description">Literele cele mai probabile devin puțin mai ușor de nimerit. Calculat pe dispozitiv, nimic nu este păstrat.</string>
-    <string name="keyboard_settings_touch_zones_debug">Afișează zonele tastelor (debug)</string>
     <string name="theme_title">Aspect</string>
     <string name="theme_section_keyboard">Tastatură</string>
     <string name="theme_choice_system">Sistem</string>

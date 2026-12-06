@@ -39,10 +39,10 @@
     <ID>CyclomaticComplexMethod:CorrectionDiff.kt$CorrectionDiff$fun changedRanges(original: String, corrected: String): List&lt;ChangedRange&gt;</ID>
     <ID>CyclomaticComplexMethod:CorrectionHabits.kt$CorrectionHabits.Companion$fun parse(text: String, maxEntries: Int = DEFAULT_MAX_ENTRIES): CorrectionHabits</ID>
     <ID>CyclomaticComplexMethod:Dictionary.kt$Dictionary$internal fun fuzzyCompletions(prefix: String, count: Int): List&lt;String&gt;</ID>
-    <ID>CyclomaticComplexMethod:Dictionary.kt$Dictionary$private fun correctionWithoutNames( word: String, maxDistance: Int, personalWords: Collection&lt;String&gt;, habits: HabitContext?, trace: DecisionTrace?, previousWord: String? = null, ): String?</ID>
-    <ID>CyclomaticComplexMethod:Dictionary.kt$Dictionary$private fun searchCandidates( lower: String, allowedDistance: Int, personal: Map&lt;String, String&gt;, activeHabits: HabitContext?, previousWord: String? = null, ): CandidateContest</ID>
+    <ID>CyclomaticComplexMethod:Dictionary.kt$Dictionary$@Suppress("LongParameterList") private fun correctionWithoutNames( word: String, maxDistance: Int, personalWords: Collection&lt;String&gt;, habits: HabitContext?, trace: DecisionTrace?, previousWord: String? = null, proposal: Proposal? = null, touches: TypedTouches? = null, ): String?</ID>
+    <ID>CyclomaticComplexMethod:Dictionary.kt$Dictionary$private fun searchCandidates( lower: String, allowedDistance: Int, personal: Map&lt;String, String&gt;, activeHabits: HabitContext?, previousWord: String? = null, touches: TypedTouches? = null, ): CandidateContest</ID>
     <ID>CyclomaticComplexMethod:DictionarySuggestions.kt$DictionarySuggestions$fun alternativesFor( typed: String, limit: Int, personalWords: Collection&lt;String&gt; = emptyList(), exclude: Set&lt;String&gt; = emptySet(), ): List&lt;String&gt;</ID>
-    <ID>CyclomaticComplexMethod:DictionarySuggestions.kt$DictionarySuggestions$private fun completionsFor( typed: String, limit: Int, personalWords: Collection&lt;String&gt;, exclude: Collection&lt;String&gt;, ): List&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:DictionarySuggestions.kt$DictionarySuggestions$private fun completionsFor( typed: String, limit: Int, personalWords: Collection&lt;String&gt;, exclude: Collection&lt;String&gt;, previousWord: String? = null, ): List&lt;String&gt;</ID>
     <ID>CyclomaticComplexMethod:FrenchContextCorrector.kt$FrenchContextCorrector$private fun auxiliaryAgreement(tokens: List&lt;Token&gt;, index: Int): Auxiliary?</ID>
     <ID>CyclomaticComplexMethod:FrenchContextCorrector.kt$FrenchContextCorrector$private fun graveReplacement( tokens: List&lt;Token&gt;, index: Int, next: Token?, textMayBeTruncated: Boolean, frequencyOf: (String) -&gt; Long, ): String?</ID>
     <ID>CyclomaticComplexMethod:KeyRenderer.kt$KeyRenderer$private fun drawKey(canvas: Canvas, key: Key, left: Float, top: Float, keyWidth: Float, rowHeight: Float, inset: Float)</ID>
@@ -117,7 +117,6 @@
     <ID>LoopWithTooManyJumpStatements:ProtectedWords.kt$ProtectedWords$for</ID>
     <ID>LoopWithTooManyJumpStatements:RefonteResourcesRegressionTest.kt$RefonteResourcesRegressionTest$for</ID>
     <ID>LoopWithTooManyJumpStatements:Sha256.kt$while</ID>
-    <ID>LoopWithTooManyJumpStatements:TouchTargets.kt$TouchTargets$for</ID>
     <ID>LoopWithTooManyJumpStatements:VoiceRecorder.kt$VoiceRecorder$while</ID>
     <ID>MatchingDeclarationName:Tracing.kt$Sections</ID>
     <ID>MaxLineLength:AutocorrectBench.kt$AutocorrectBench$"Temps de suggestionSlotsFor (µs, cette machine) : p50=${timings[timings.size / 2]} p95=${timings[timings.size * 95 / 100]} max=${timings.last()}"</ID>
@@ -156,7 +155,7 @@
     <ID>NestedBlockDepth:BottomRowKeysTest.kt$BottomRowKeysTest$@Test fun `la barre d'espace reprend la largeur des touches masquees et la rangee garde ses unites`()</ID>
     <ID>NestedBlockDepth:CorrectionHabits.kt$CorrectionHabits$private fun dropBelow(minCount: Int)</ID>
     <ID>NestedBlockDepth:Dictionary.kt$Dictionary$internal fun fuzzyCompletions(prefix: String, count: Int): List&lt;String&gt;</ID>
-    <ID>NestedBlockDepth:Dictionary.kt$Dictionary$private fun searchCandidates( lower: String, allowedDistance: Int, personal: Map&lt;String, String&gt;, activeHabits: HabitContext?, previousWord: String? = null, ): CandidateContest</ID>
+    <ID>NestedBlockDepth:Dictionary.kt$Dictionary$private fun searchCandidates( lower: String, allowedDistance: Int, personal: Map&lt;String, String&gt;, activeHabits: HabitContext?, previousWord: String? = null, touches: TypedTouches? = null, ): CandidateContest</ID>
     <ID>NestedBlockDepth:Dictionary.kt$Dictionary$private fun splitsIntoKnownParts(lower: String, rules: CompoundRules): Boolean</ID>
     <ID>NestedBlockDepth:DictionarySuggestions.kt$DictionarySuggestions$fun alternativesFor( typed: String, limit: Int, personalWords: Collection&lt;String&gt; = emptyList(), exclude: Set&lt;String&gt; = emptySet(), ): List&lt;String&gt;</ID>
     <ID>NestedBlockDepth:EmojiGridLayout.kt$EmojiGridLayout$fun forEachVisible(top: Float, bottom: Float, visitor: Visitor)</ID>

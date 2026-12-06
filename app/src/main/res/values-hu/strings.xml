@@ -153,6 +153,8 @@
     <string name="keyboard_settings_height_extra_large">Nagyon nagy (120%)</string>
     <string name="keyboard_settings_swipe_typing_switch">Csúsztatásos gépelés</string>
     <string name="keyboard_settings_swipe_typing_description">Csúsztasd az ujjad betűről betűre felemelés nélkül: a szó akkor íródik be, amikor felemeled. Koppints egy javaslatra a cseréjéhez; a közvetlenül utána nyomott ⌫ az egész szót törli.</string>
+    <string name="keyboard_settings_touch_position_switch">Pozíció a billentyűn (debug)</string>
+    <string name="keyboard_settings_touch_position_description">Be: az automatikus javítás figyelembe veszi, hová esik az ujj az egyes billentyűkön. Ki: a korábbi javítás, összehasonlításhoz. A kiadott verzióban mindig be van kapcsolva.</string>
     <string name="keyboard_settings_habits_switch">Tanuljon a szokásaimból</string>
     <string name="keyboard_settings_habits_description">A billentyűzet megjegyzi a visszavont javításokat és az e-mail-címeit, titkosítva, csak ezen az eszközön.</string>
     <string name="keyboard_settings_habits_clear">Javítási szokásaim törlése</string>
@@ -580,10 +582,6 @@
     <string name="dictionary_failed_system_stop">Az Android megszakította a letöltést. Koppintson az Újra gombra.</string>
     <string name="dictionary_failed_other">A letöltés nem sikerült. Próbálja újra.</string>
     <string name="digit_swipe_tip">Gyorsabban: húzza lefelé az ujját a billentyűn</string>
-    <string name="keyboard_settings_touch_title">Gépelési pontosság</string>
-    <string name="keyboard_settings_touch_switch">Alkalmazkodó billentyűterületek</string>
-    <string name="keyboard_settings_touch_description">A legvalószínűbb betűket kicsit könnyebb eltalálni. Az eszközön számítva, semmi nem marad meg.</string>
-    <string name="keyboard_settings_touch_zones_debug">Billentyűterületek megjelenítése (debug)</string>
     <string name="theme_title">Megjelenés</string>
     <string name="theme_section_keyboard">Billentyűzet</string>
     <string name="theme_choice_system">Rendszer</string>

@@ -50,7 +50,6 @@ data class BackupKeyboardSettings(
     val barSound: Boolean? = null,
     val keySoundVolume: Int? = null,
     val bottomMarginDp: Int? = null,
-    val adaptiveTouch: Boolean? = null,
     /** Saisie par glissement (19/11/2026). Facultatif. */
     val swipeTyping: Boolean? = null,
     val clipboardHistory: Boolean? = null,

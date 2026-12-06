@@ -1,5 +1,11 @@
 # Zones de frappe adaptatives — étape 3 : simulation chiffrée
 
+> **Abandonné le 04/12/2026.** Les zones adaptatives rendaient le clavier moins prévisible et n'ont jamais été activées en
+> release. Remplacées par l'approche de Gboard : zones de touche fixes, et position réelle de chaque appui transmise à
+> l'autocorrection (voir `docs/autocorrection-bench.md`, section « Position des appuis »). Le code (`TouchTargets`,
+> `NextLetterModel`, `NextLetterContext`, `tools/simulate_touch_targets.py`) et les réglages ont été retirés ; ce document
+> reste comme trace des mesures.
+
 Question : agrandir la zone de toucher des lettres probables (voir `NextLetterModel` et `TouchTargets`) réduit-il les erreurs
 de touche, sans pénaliser les mots rares ? Script : `tools/simulate_touch_targets.py` (miroir Python du code Kotlin).
 

@@ -661,7 +661,8 @@ class CorrectionBarView(context: Context) : FrameLayout(context) {
             val shown = action in visibility.actions && (action != AiAction.TRANSCRIPTION || aiTranscriptionAvailable)
             setRevealed(actions.button(action), shown, order = order++, full = reveal, row = row, spring = spring, restingAlpha = restingAlpha(action))
         }
-        setRevealed(actions.aiButton, visibility.aiButton, order = order, full = reveal, row = row, spring = spring)
+        // Le bouton IA n'est jamais grisé : son apparition finit toujours à pleine opacité, quelle que soit celle de son départ.
+        setRevealed(actions.aiButton, visibility.aiButton, order = order, full = reveal, row = row, spring = spring, restingAlpha = { 1f })
     }
 
     private fun restingAlpha(action: AiAction): () -> Float = when (action) {
@@ -859,7 +860,8 @@ class CorrectionBarView(context: Context) : FrameLayout(context) {
 
     /**
      * Story 10.1 : dans un champ sensible, les boutons d'action IA sont grisés par-dessus leur apparence normale (appelé en
-     * dernier par chaque rendu, qui réécrit l'opacité). Hors champ sensible, « Chat » reprend son opacité pleine.
+     * dernier par chaque rendu, qui réécrit l'opacité). Hors champ sensible, « Chat » reprend son opacité pleine. Le bouton IA
+     * (panneau) n'est jamais grisé (04/12/2026) : il est toujours utilisable.
      */
     private fun applyFieldRestriction() {
         // Chat est grisé et inactif pendant une écoute, une transcription ou une correction : le moteur est partagé.
@@ -872,7 +874,9 @@ class CorrectionBarView(context: Context) : FrameLayout(context) {
             if (!BarReveal.isEntering(button)) button.alpha = generateRestingAlpha()
         }
         if (aiActionsAllowed) return
-        val restricted = listOf(voiceButton) + menuActions.views + normalActions.views
+        // Bouton IA (ouvre le panneau) : jamais grisé, même dans un champ sensible ; le panneau grise lui-même les actions
+        // interdites (AiPanelController).
+        val restricted = listOf(voiceButton) + listOf(menuActions, normalActions).flatMap { it.views - it.aiButton }
         restricted.filterNot { BarReveal.isEntering(it) }.forEach { it.alpha = RESTRICTED_ALPHA }
     }
 

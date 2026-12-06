@@ -153,6 +153,8 @@
     <string name="keyboard_settings_height_extra_large">Sehr groß (120 %)</string>
     <string name="keyboard_settings_swipe_typing_switch">Wischen zum Tippen</string>
     <string name="keyboard_settings_swipe_typing_description">Gleite mit dem Finger von Buchstabe zu Buchstabe, ohne ihn anzuheben: Das Wort wird geschrieben, wenn du ihn anhebst. Tippe auf einen Vorschlag, um es zu ändern; ⌫ direkt danach löscht das ganze Wort.</string>
+    <string name="keyboard_settings_touch_position_switch">Position in der Taste (Debug)</string>
+    <string name="keyboard_settings_touch_position_description">An: Die Autokorrektur berücksichtigt, wo der Finger in jeder Taste landet. Aus: Autokorrektur wie vorher, zum Vergleichen. In der Release-Version immer an.</string>
     <string name="keyboard_settings_habits_switch">Aus meinen Gewohnheiten lernen</string>
     <string name="keyboard_settings_habits_description">Die Tastatur merkt sich die Korrekturen, die Sie rückgängig machen, und Ihre E-Mail-Adressen, verschlüsselt und nur auf diesem Gerät.</string>
     <string name="keyboard_settings_habits_clear">Meine Korrekturgewohnheiten löschen</string>
@@ -580,10 +582,6 @@
     <string name="dictionary_failed_system_stop">Android hat den Download unterbrochen. Tippen Sie auf „Erneut versuchen“.</string>
     <string name="dictionary_failed_other">Der Download ist fehlgeschlagen. Bitte erneut versuchen.</string>
     <string name="digit_swipe_tip">Schneller: auf der Taste nach unten wischen</string>
-    <string name="keyboard_settings_touch_title">Tippgenauigkeit</string>
-    <string name="keyboard_settings_touch_switch">Adaptive Tastenbereiche</string>
-    <string name="keyboard_settings_touch_description">Die wahrscheinlichsten Buchstaben werden etwas leichter getroffen. Auf dem Gerät berechnet, nichts wird gespeichert.</string>
-    <string name="keyboard_settings_touch_zones_debug">Tastenbereiche anzeigen (Debug)</string>
     <string name="theme_title">Erscheinungsbild</string>
     <string name="theme_section_keyboard">Tastatur</string>
     <string name="theme_choice_system">System</string>

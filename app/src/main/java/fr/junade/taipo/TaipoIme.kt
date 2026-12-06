@@ -148,7 +148,10 @@ class TaipoIme : InputMethodService() {
         override fun onGesture(
             path: List<fr.junade.taipo.dictionary.GestureDecoder.Point>,
             keys: Map<Char, fr.junade.taipo.dictionary.GestureDecoder.Point>,
-        ) = this@TaipoIme.swipeTyping.onGesture(path, keys)
+        ) {
+            suggestions.forgetKeyTouches() // mot glissé : aucune position d'appui par lettre
+            this@TaipoIme.swipeTyping.onGesture(path, keys)
+        }
         override fun onGlobeSelected() = this@TaipoIme.languages.onGlobeSelected()
         override fun onOneHandedToggled() = this@TaipoIme.oneHanded.toggle()
         override fun onOneHandedSideSwitched() = this@TaipoIme.oneHanded.switchSide()
@@ -476,6 +479,7 @@ class TaipoIme : InputMethodService() {
         // Champ (re)lancé : le texte a pu changer ; la sélection initiale donnée par l'éditeur sert de point de départ.
         inputTextCache.reset(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
         autocorrections.onCursorPlaced() // nouveau champ : aucun mot en cours de frappe
+        suggestions.forgetKeyTouches()
     }
 
     override fun onCreate() {
@@ -594,7 +598,6 @@ class TaipoIme : InputMethodService() {
             viewComposer.applyBackdropPhoto(null)
         }
         oneHanded.apply()
-        keyboardView.showTouchZones = keyboardPreferences.showTouchZones
         emojiController.hidePanel(resync = false)
         clipboard.hidePanel(resync = false)
         aiPanel.hidePanel(resync = false)
@@ -610,6 +613,7 @@ class TaipoIme : InputMethodService() {
         suggestions.emailFieldAllowed = SuggestionPolicy.allowsEmailSuggestions(info?.inputType ?: 0) &&
             (info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
         clipboard.pasteAllowedInField = SuggestionPolicy.allowsPasteSuggestion(info?.inputType ?: 0)
+        clipboard.numericPasteField = SuggestionPolicy.numericPasteField(info?.inputType ?: 0)
         // Types d'images que le champ accepte (capture d'écran proposée au collage) : vide = le champ n'accepte que du texte.
         clipboard.fieldImageMimeTypes = info?.let { EditorInfoCompat.getContentMimeTypes(it).toList() }.orEmpty()
         fieldType = FieldType.of(info?.inputType ?: 0)
@@ -617,15 +621,10 @@ class TaipoIme : InputMethodService() {
         // Adresse web (barre d'adresse et de recherche d'un navigateur) : mots proposés, mais rien n'est remplacé tout seul.
         suggestions.emojiAllowed = SuggestionPolicy.allowsEmojiSuggestions(info?.inputType ?: 0)
         suggestions.autocorrectsInField = autocorrectionAllowed()
+        suggestions.touchPositionsEnabled = keyboardPreferences.isTouchPositionEnabled
         // Story 10.1 : champ de mot de passe, actions IA et Smart Clipboard grisés (touchables, avec un message).
         sensitiveField = SensitiveFieldPolicy.isSensitive(info?.inputType ?: 0)
         Analytics.sensitiveFieldActive = sensitiveField // mesure d'usage coupée tant qu'un champ de mot de passe est affiché
-        // Zones de frappe adaptatives : jamais dans un champ sensible, d'adresse e-mail ou web (lettres hors langage courant).
-        suggestions.nextLettersAllowed = keyboardPreferences.isAdaptiveTouchEnabled &&
-            suggestions.suggestionsAllowed &&
-            !sensitiveField &&
-            fieldType != FieldType.URL
-        keyboardView.setNextLetterPrediction(null) // le nouveau champ repart sans prédiction, la suivante vient du texte du champ
         correctionBar.aiActionsAllowed = !sensitiveField
         // Story 14.5, élargie le 13/11/2026 : le bouton Transcription IA existe dès qu'un modèle est installé et actif (Gemma 4 :
         // audio natif ; Gemma 3 : dictée puis reformulation).
@@ -848,6 +847,8 @@ class TaipoIme : InputMethodService() {
         messagePopup.dismissBannerOnKey() // un message d'information s'efface à la frappe suivante (une astuce reste)
         if (keySoundEnabled) keySounds.play(KeySound.forAction(key.action))
         suggestions.markTyping() // le curseur qui bouge ensuite suit la frappe (suggestions de complétion)
+        // Position de l'appui dans sa touche, pour l'autocorrection du mot en cours (zones fixes, comme Gboard).
+        suggestions.recordKeyTouch(key.action, keyboardView.lastKeyTouch, keyboardView.rowHeightInKeyWidths)
         clearHighlightIfNeeded()
         // Astuces : ⌫ appuyé plusieurs fois de suite (effacer des mots en glissant), chiffre tapé depuis les symboles.
         val action = key.action
@@ -898,18 +899,16 @@ class TaipoIme : InputMethodService() {
         val endsTypedWord = autocorrections.onKey(key, SystemClock.uptimeMillis())
         val autocorrection = if (endsTypedWord && autocorrectionAllowed()) applyDictionaryAutocorrection() else null
 
-        // Double espace : l'espace précédent est remplacé par ". " (pas de sélection active).
-        val doubleSpaceContext = if (key.action == KeyAction.Space &&
-            autocorrection == null &&
-            !fieldEditor.hasSelection() &&
-            fieldType.doubleSpacePeriod
-        ) {
+        // Double espace : l'espace précédent est remplacé par ". " ; ponctuation tapée après « mot » + espace : elle passe
+        // devant l'espace (« mot. »). Pas de sélection active, et seulement dans un champ de texte.
+        val spacingKey = key.action == KeyAction.Space && autocorrection == null || TypingRules.isPunctuationKey(key)
+        val spacingContext = if (spacingKey && !fieldEditor.hasSelection() && fieldType.doubleSpacePeriod) {
             currentInputConnection?.getTextBeforeCursor(2, 0)?.toString()
         } else {
             null
         }
 
-        val result = controller.onKey(key, doubleSpaceContext, SystemClock.uptimeMillis())
+        val result = controller.onKey(key, spacingContext, SystemClock.uptimeMillis())
 
         // La suppression précède l'insertion (double espace : on retire l'espace avant d'ajouter ". ").
         if (result.deleteBefore > 0) {
@@ -1162,8 +1161,8 @@ class TaipoIme : InputMethodService() {
         if (!confirmBeforeOrResync(ic, typedBefore)) return
         // Une espace suit déjà le mot : elle est remplacée par celle qu'on ajoute, jamais doublée.
         val spaceAfter = textAfter.getOrNull(wordAfter.length) == ' '
-        // Une virgule suit le mot : aucune espace n'est ajoutée (« mot, » et non « mot , »).
-        val separator = TypingRules.separatorAfterSuggestion(textAfter, wordAfter)
+        // Une ponctuation qui se colle au mot le suit : aucune espace n'est ajoutée (« mot, » et non « mot , »).
+        val separator = TypingRules.separatorAfterSuggestion(textAfter, wordAfter, controller.state.language)
         hapticFeedback.perform(hapticIntensity)
         onUserTyped()
         clearHighlightIfNeeded()

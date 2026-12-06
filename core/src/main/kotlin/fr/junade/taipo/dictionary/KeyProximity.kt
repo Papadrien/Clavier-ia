@@ -19,7 +19,35 @@ package fr.junade.taipo.dictionary
 class KeyProximity private constructor(
     private val neighbors: Map<Char, Set<Char>>,
     private val missingLetterCost: Int,
+    // Centre de chaque touche de caractère, par caractère exact en minuscule (04/12/2026) : x en largeurs de touche depuis le bord
+    // gauche du clavier, y en rangées depuis la rangée du haut. Sert à juger la position réelle des appuis (voir [touchPenalty]).
+    private val centers: Map<Char, Center> = emptyMap(),
+    private val slots: List<Slot> = emptyList(),
 ) {
+
+    private class Center(val x: Float, val row: Int)
+
+    /** Touche de caractère placée : [start] et [end] en largeurs de touche depuis le bord gauche, rangée [row] depuis le haut. */
+    private class Slot(val char: Char, val row: Int, val start: Float, val end: Float)
+
+    /** Nombre de rangées de la géométrie (banc : simulation des appuis). */
+    internal val rowCount: Int get() = (slots.maxOfOrNull { it.row } ?: -1) + 1
+
+    /** Centre de la touche qui porte exactement [c] (minuscule) : x en largeurs de touche, rangée ; null si aucune touche ne le porte. */
+    internal fun keyCenter(c: Char): Pair<Float, Int>? =
+        slots.firstOrNull { it.char == c }?.let { (it.start + it.end) / 2f to it.row }
+
+    /**
+     * Caractère de la touche sous [x] (largeurs de touche) dans la rangée [row], comme `KeyboardView.keyAt` ; hors de toute touche de
+     * caractère (marge, Maj, Effacer), la touche de caractère la plus proche de la rangée (banc : simulation des appuis).
+     */
+    internal fun keyAt(x: Float, row: Int): Char? = slots.filter { it.row == row }.minByOrNull { slot ->
+        when {
+            x < slot.start -> slot.start - x
+            x >= slot.end -> x - slot.end
+            else -> -1f
+        }
+    }?.char
 
     /** Une touche d'une rangée : [char] est null pour une touche sans caractère (Maj, Effacer...) ; [SPACE] pour la barre d'espace. */
     class KeyBox(val char: Char?, val weight: Float)
@@ -108,6 +136,101 @@ class KeyProximity private constructor(
 
     private fun sameKeyOrNeighbor(a: Char, b: Char): Boolean = fold(a) == fold(b) || areNeighbors(a, b)
 
+    /** Coût de lire [candidateChar] à la place de [typedChar] (même échelle que [editCost]). */
+    private fun substitutionCost(typedChar: Char, candidateChar: Char): Int = when {
+        typedChar == candidateChar -> 0
+        sameKeyOrNeighbor(typedChar, candidateChar) -> COST_PROBABLE
+        else -> COST_NORMAL
+    }
+
+    /**
+     * Invraisemblance des remplacements de lettres de [candidate] au vu de la position des appuis de [typed] (04/12/2026, comme
+     * Gboard) : 0 quand le candidat garde les lettres tapées, et pour chaque lettre remplacée, l'écart de log-vraisemblance entre la
+     * touche du candidat et la touche saisie, pour un appui tombé à cet endroit. Modèle d'appui : nuage gaussien autour du centre
+     * de la touche visée, de même écart-type ([TOUCH_SIGMA]) horizontalement et verticalement ; [rowHeight] (hauteur d'une rangée,
+     * en largeurs de touche) place les rangées les unes par rapport aux autres, comme à l'écran.
+     *
+     * Un appui au bord de « e », côté « r », ne coûte presque rien pour « r » ; en plein centre de « e », il coûte d'autant plus
+     * que la touche du candidat est loin, dans les deux directions (« e » pour « d », la touche du dessous, compte comme « e »
+     * pour « r »). Les lettres oubliées, en trop ou inversées ne coûtent rien ici : [editCost] les juge déjà. Même alignement
+     * que [editCost] (parmi les alignements de coût minimal, le plus vraisemblable). [offsets] : un écart par lettre de [typed]
+     * (null : position inconnue, aucun coût). 0 sans géométrie connue.
+     */
+    fun touchPenalty(typed: String, candidate: String, offsets: List<TypedTouches.Offset?>, rowHeight: Float): Double {
+        if (centers.isEmpty() || offsets.size != typed.length) return 0.0
+        if (typed == candidate || candidate.isEmpty()) return 0.0
+        val width = candidate.length + 1
+        // Alignement sur deux critères : coût d'édition d'abord (celui de [editCost]), puis invraisemblance des appuis.
+        var twoRowsAgo = IntArray(width)
+        var previousRow = IntArray(width) { it * missingLetterCost }
+        var currentRow = IntArray(width)
+        var twoRowsAgoPenalty = DoubleArray(width)
+        var previousPenalty = DoubleArray(width)
+        var currentPenalty = DoubleArray(width)
+        for (i in 1..typed.length) {
+            val typedChar = typed[i - 1]
+            val offset = offsets[i - 1]
+            currentRow[0] = previousRow[0] + extraCost(typed, i - 1)
+            currentPenalty[0] = previousPenalty[0]
+            for (j in 1..candidate.length) {
+                val candidateChar = candidate[j - 1]
+                var cost = currentRow[j - 1] + missingLetterCost
+                var penalty = currentPenalty[j - 1]
+                fun consider(c: Int, p: Double) {
+                    if (c < cost || (c == cost && p < penalty)) {
+                        cost = c
+                        penalty = p
+                    }
+                }
+                consider(previousRow[j] + extraCost(typed, i - 1), previousPenalty[j])
+                val replaced = if (typedChar == candidateChar) 0.0 else substitutionPenalty(typedChar, candidateChar, offset, rowHeight)
+                consider(previousRow[j - 1] + substitutionCost(typedChar, candidateChar), previousPenalty[j - 1] + replaced)
+                if (i > 1 && j > 1 && typedChar == candidate[j - 2] && typed[i - 2] == candidateChar) {
+                    consider(twoRowsAgo[j - 2] + COST_PROBABLE, twoRowsAgoPenalty[j - 2])
+                }
+                currentRow[j] = cost
+                currentPenalty[j] = penalty
+            }
+            val recycled = twoRowsAgo
+            twoRowsAgo = previousRow
+            previousRow = currentRow
+            currentRow = recycled
+            val recycledPenalty = twoRowsAgoPenalty
+            twoRowsAgoPenalty = previousPenalty
+            previousPenalty = currentPenalty
+            currentPenalty = recycledPenalty
+        }
+        return previousPenalty[candidate.length]
+    }
+
+    /**
+     * Pour un appui décalé de [offset] par rapport au centre de la touche de [typed] : log-vraisemblance perdue en lisant
+     * [replacement] à la place (jamais négative). 0 si la position ou l'une des deux touches est inconnue.
+     */
+    private fun substitutionPenalty(typed: Char, replacement: Char, offset: TypedTouches.Offset?, rowHeight: Float): Double {
+        if (offset == null) return 0.0
+        val hit = centerOf(typed) ?: return 0.0
+        val target = centerOf(replacement) ?: return 0.0
+        // Position de l'appui, puis écarts à la touche du remplaçant, horizontalement et verticalement.
+        val dx = hit.x + offset.dx - target.x
+        val dy = (hit.row - target.row) * rowHeight + offset.dy
+        val toTarget = dx * dx + dy * dy
+        val toHit = offset.dx * offset.dx + offset.dy * offset.dy
+        return ((toTarget - toHit) / (2.0 * TOUCH_SIGMA * TOUCH_SIGMA)).coerceAtLeast(0.0)
+    }
+
+    /**
+     * Centre de la touche de [c] : sa propre touche s'il en a une (å, ö, ñ...), sinon celle de sa lettre de base (é -> e, tapé
+     * depuis la bulle de e). Null si aucune touche ne le porte.
+     */
+    private fun centerOf(c: Char): Center? {
+        val lower = c.lowercaseChar()
+        return centers[lower] ?: centers[fold(lower)]
+    }
+
+    /** Vrai si la position des appuis peut être jugée (géométrie du clavier connue). */
+    val hasGeometry: Boolean get() = centers.isNotEmpty()
+
     companion object {
         /** Caractère de la barre d'espace dans les rangées de [fromRows]. */
         const val SPACE = ' '
@@ -117,6 +240,12 @@ class KeyProximity private constructor(
 
         /** Aucune proximité connue : [Dictionary] se comporte exactement comme avant (départage par fréquence). */
         val NONE = KeyProximity(emptyMap(), COST_NORMAL)
+
+        /**
+         * Écart-type de la position d'un appui autour du centre de la touche visée, en largeurs de touche, le même dans les deux
+         * directions (voir [touchPenalty]). Réglé sur le banc (`frappe.*`, docs/autocorrection-bench.md).
+         */
+        const val TOUCH_SIGMA = 0.5
 
         /** Coût d'une lettre manquante (échelle de [editCost]) : 2 = aussi probable qu'une touche voisine, 4 = erreur quelconque. */
         const val DEFAULT_MISSING_LETTER_COST = 2
@@ -134,13 +263,21 @@ class KeyProximity private constructor(
             class Placed(val char: Char, val row: Int, val start: Float, val end: Float)
 
             val placed = ArrayList<Placed>()
+            val centers = HashMap<Char, Center>()
+            val slots = ArrayList<Slot>()
             rows.forEachIndexed { rowIndex, row ->
                 val total = row.fold(0f) { acc, key -> acc + key.weight }
                 if (total <= 0f) return@forEachIndexed
                 var x = 0f
                 for (key in row) {
                     val width = key.weight / total
-                    key.char?.let { placed += Placed(fold(it), rowIndex, x, x + width) }
+                    key.char?.let {
+                        placed += Placed(fold(it), rowIndex, x, x + width)
+                        // Centre en largeurs de touche : les rangées ont toutes la largeur du clavier (marges comprises).
+                        // Clé : le caractère exact de la touche (« å » a sa touche, distincte de celle de « a »).
+                        centers.putIfAbsent(it.lowercaseChar(), Center((x + width / 2f) * total, rowIndex))
+                        slots += Slot(it.lowercaseChar(), rowIndex, x * total, (x + width) * total)
+                    }
                     x += width
                 }
             }
@@ -155,7 +292,7 @@ class KeyProximity private constructor(
                     if (overlap >= -TOUCH_TOLERANCE) result.getOrPut(a.char) { HashSet() }.add(b.char)
                 }
             }
-            return KeyProximity(result, missingLetterCost)
+            return KeyProximity(result, missingLetterCost, centers, slots)
         }
 
         private const val TOUCH_TOLERANCE = 0.01f

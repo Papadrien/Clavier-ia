@@ -153,6 +153,9 @@ class ClipboardController(
     /** Faux dans les champs de mot de passe : la puce de collage y est masquée (story 10.1), relu à chaque champ. */
     var pasteAllowedInField = true
 
+    /** Champ numérique (nombre, téléphone, date) : seule une copie qui y entre telle quelle est proposée ; null ailleurs. */
+    var numericPasteField: fr.junade.taipo.clipboard.NumericPaste.Field? = null
+
     val isPanelVisible: Boolean
         get() = panel?.visibility == View.VISIBLE
 
@@ -517,7 +520,7 @@ class ClipboardController(
 
     /**
      * Rien n'est proposé pendant une dictée ou une correction, sous un panneau (emoji, presse-papiers),
-     * ni dans les champs qui ne sont pas du texte (téléphone, nombre, sauf code PIN : voir SuggestionPolicy.allowsPasteSuggestion).
+     * ni dans les champs qui ne sont pas du texte ou des chiffres (voir SuggestionPolicy.allowsPasteSuggestion).
      */
     private fun pasteSuggestionAllowed(): Boolean =
         pasteAllowedInField &&
@@ -526,6 +529,10 @@ class ClipboardController(
             !host.isEmojiPanelVisible() &&
             !isPanelVisible
 
+    /** La copie [text] peut être proposée dans le champ actif (toujours, hors champ numérique). */
+    private fun fitsField(text: String): Boolean =
+        numericPasteField?.let { fr.junade.taipo.clipboard.NumericPaste.fits(text, it) } ?: true
+
     /**
      * Met la puce de la barre d'accord avec l'état de la copie (ou de la capture d'écran, si elle est plus récente), et
      * planifie son expiration (story 2.3).
@@ -533,7 +540,7 @@ class ClipboardController(
     fun refreshPasteSuggestion() {
         if (!host.barReady()) return
         val allowed = pasteSuggestionAllowed()
-        val text = if (allowed) state.suggestion() else null
+        val text = if (allowed) state.suggestion()?.takeIf { fitsField(it.text) } else null
         val shot = if (allowed) screenshotCandidate() else null
         val kind = PasteChipChoice.pick(
             textCopiedAtMillis = if (text != null) state.suggestionCopiedAtMillis() else null,

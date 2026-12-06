@@ -13,8 +13,8 @@ import fr.junade.taipo.dictionary.DictionaryFiles
 import fr.junade.taipo.dictionary.DictionaryLoader
 import fr.junade.taipo.dictionary.HabitContext
 import fr.junade.taipo.dictionary.HabitSignals
-import fr.junade.taipo.dictionary.NextLetterModel
 import fr.junade.taipo.dictionary.NgramModel
+import fr.junade.taipo.dictionary.TypedTouches
 import fr.junade.taipo.dictionary.WordSuggestion
 import fr.junade.taipo.dictionary.download.BigramDownloadWorker
 import fr.junade.taipo.dictionary.download.DictionaryDownloadScheduler
@@ -24,6 +24,7 @@ import fr.junade.taipo.suggestion.EmailText
 import fr.junade.taipo.suggestion.EmojiSuggesterLoader
 import fr.junade.taipo.suggestion.NextWordModel
 import fr.junade.taipo.suggestion.NextWordProvider
+import fr.junade.taipo.suggestion.NextWordSlots
 import fr.junade.taipo.suggestion.WordText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -105,9 +106,6 @@ class SuggestionController(
 
         /** Un mot touché pendant la dictée attend sa correction : la bande propose ses alternatives malgré l'écoute. */
         fun voiceWordPicked(): Boolean = false
-
-        /** Ce qui peut suivre le mot en cours de frappe (null : aucune prédiction), pour les zones de frappe adaptatives. */
-        fun showNextLetters(prediction: NextLetterModel.Probabilities?) {}
     }
 
     private val appContext = context.applicationContext
@@ -184,6 +182,11 @@ class SuggestionController(
     // Une touche du clavier a été pressée dans ce champ : seul du texte tapé (pas collé ni rempli par une appli) est retenu à la sortie du champ.
     private var typedInField = false
 
+    // Texte avant le curseur lu au dernier rafraîchissement dans le champ de l'application (29/11/2026) : à la sortie du champ
+    // (champ suivant touché, action « Suivant »), l'application ne répond souvent plus sur le champ quitté ; [finishField] s'en sert
+    // alors pour retenir l'adresse tapée en dernier.
+    private var lastFieldTextBefore: String? = null
+
     /** À appeler à chaque nouveau champ, une fois [learningAllowed] à jour : relit le réglage et oublie les corrections en cours. */
     fun refreshHabitLearning(enabled: Boolean) {
         habitLearningEnabled = enabled
@@ -233,33 +236,6 @@ class SuggestionController(
     /** Faux dans les champs sans suggestions (mot de passe, e-mail, URL, nombre...), relu à chaque champ. */
     var suggestionsAllowed = true
 
-    /**
-     * Zones de frappe adaptatives permises dans ce champ (réglage actif, hors champ sensible, e-mail et adresse web),
-     * relu à chaque champ. Faux : aucune prédiction de lettre, le clavier garde ses zones nominales.
-     */
-    var nextLettersAllowed = false
-
-    // Une prédiction non nulle a été transmise au clavier : à retirer quand elle n'est plus permise.
-    private var nextLettersPublished = false
-
-    /**
-     * Transmet au clavier la prédiction de la lettre suivante d'après [textBeforeCursor] : synchrone, avant la frappe
-     * suivante, sur le thread principal. Rien tant que le modèle de la langue n'est pas construit (le préchargement le
-     * construit en arrière-plan, voir [preloadDictionaries]) : la construction ne se fait jamais ici.
-     */
-    private fun updateNextLetters(textBeforeCursor: String) {
-        val model = if (nextLettersAllowed) DictionaryLoader.peek(host.language())?.nextLetterModelIfBuilt else null
-        val prediction = model?.let { NextLetterContext.predict(it, textBeforeCursor) }
-        if (prediction == null && !nextLettersPublished) return
-        nextLettersPublished = prediction != null
-        host.showNextLetters(prediction)
-    }
-
-    // Construit le modèle de la lettre suivante hors du thread principal, si les zones adaptatives sont permises.
-    private fun warmNextLetterModel(language: KeyboardLanguage) {
-        if (nextLettersAllowed) DictionaryLoader.peek(language)?.let { it.nextLetterModel }
-    }
-
     /** Faux dans les champs sans emoji suggérés (adresse web...), relu à chaque champ. */
     var emojiAllowed = true
 
@@ -303,6 +279,29 @@ class SuggestionController(
     // Instant de la dernière touche du clavier : tant qu'elle est récente, le curseur « suit » la frappe ; sinon il a été posé.
     private var lastTypingAt = 0L
 
+    /**
+     * Position des derniers appuis dans leurs touches (04/12/2026, comme Gboard) : l'autocorrection et la bande la lisent pour
+     * le mot qui précède le curseur, s'il vient d'être tapé tel quel (voir [TouchTrail]).
+     */
+    private val touchTrail = TouchTrail()
+
+    /** Faux : l'autocorrection ignore la position des appuis (comparaison en debug, voir [KeyboardPreferences.isTouchPositionEnabled]). */
+    var touchPositionsEnabled = true
+
+    /** Touche [action] saisie par un appui à [offset] du centre de sa touche (null : position inconnue), avant son traitement. */
+    fun recordKeyTouch(action: KeyAction, offset: TypedTouches.Offset?, rowHeightInKeyWidths: Float) {
+        when (action) {
+            is KeyAction.TypeChar ->
+                if (WordText.isWordChar(action.char)) touchTrail.typed(action.char, offset, rowHeightInKeyWidths) else touchTrail.boundary()
+            KeyAction.Backspace -> touchTrail.backspace()
+            KeyAction.Space, KeyAction.Enter -> touchTrail.boundary()
+            else -> Unit // Maj, changement de page, emoji... : le texte ne change pas
+        }
+    }
+
+    /** Texte changé autrement que par la frappe (nouveau champ, mot glissé) : les positions retenues ne valent plus. */
+    fun forgetKeyTouches() = touchTrail.clear()
+
     /** Une touche du clavier vient d'être pressée : le curseur qui bouge ensuite suit la frappe, il n'a pas été posé. */
     fun markTyping() {
         lastTypingAt = SystemClock.uptimeMillis()
@@ -338,6 +337,7 @@ class SuggestionController(
         correctionHistory.clear()
         typedInField = false
         lastEmailRecorded = null
+        lastFieldTextBefore = null
     }
 
     /**
@@ -348,11 +348,12 @@ class SuggestionController(
      * Pendant la frappe d'un mot (le curseur suit une lettre, et la lettre suivante, s'il y en a une,
      * n'appartient pas au même mot), les mots sont ceux du dictionnaire (complétions, autocorrection).
      * Après une espace, ce sont les mots qui suivent le plus souvent ce qui précède, d'après les
-     * habitudes d'écriture apprises sur l'appareil (le dictionnaire reste fixe). L'emoji du dernier
+     * habitudes d'écriture apprises sur l'appareil, complétés par les bigrammes livrés avec le dictionnaire
+     * (le dictionnaire reste fixe). L'emoji du dernier
      * mot reste proposé après lui (story 1.16) ; à défaut, l'emoji qui suit habituellement ce contexte.
      */
     fun refresh(textBeforeCursor: String) {
-        updateNextLetters(textBeforeCursor)
+        if (!host.promptActive()) lastFieldTextBefore = textBeforeCursor
         if (!host.barReady()) return
         // Saisie par glissement : les autres mots possibles restent affichés tant que le mot glissé est juste avant le curseur.
         pinned?.let { p ->
@@ -406,6 +407,8 @@ class SuggestionController(
             val textUpToWord = textBeforeCursor.dropLast(WordText.trailingWord(textBeforeCursor).length) + typed
             // Mot précédent : le même que celui que lit l'autocorrection (Autocorrection.correctedText), pour que le gras soit ce qui sera appliqué.
             val previousWord = NgramModel.previousWordOf(textBeforeCursor.dropLast(WordText.trailingWord(textBeforeCursor).length))
+            // Position des appuis du mot en cours (lue ici, sur le thread principal) : la même que lira l'autocorrection.
+            val touches = if (placement || !touchPositionsEnabled) null else touchTrail.touchesFor(typed)
             val french = language == KeyboardLanguage.FR
             val truncated = textBeforeCursor.length >= TEXT_CONTEXT_LOOKBEHIND
             currentWordSuggestions = emptyList() // un appui sur un mot périmé est ignoré
@@ -448,6 +451,7 @@ class SuggestionController(
                             habits = habits,
                             participle = participle,
                             previousWord = previousWord,
+                            touches = touches,
                         )
                     }
                 }
@@ -470,6 +474,26 @@ class SuggestionController(
             val prediction = predictNext(textBeforeCursor, wordAfter)
             words = prediction.words.map { WordSuggestion(it, WordSuggestion.Kind.PREDICTION) }
             if (emoji == null) emoji = prediction.emoji
+            // Emplacements encore libres : mots qui suivent le plus souvent le mot précédent d'après les bigrammes du dictionnaire (rien
+            // d'appris : aussi en navigation privée, comme les complétions). Calculés hors du thread principal (quelques milliers de
+            // recherches), affichés à côté de ceux des habitudes, qui s'affichent tout de suite.
+            val dictionary = DictionaryLoader.peek(language)
+            val previous = if (wordAfter.isEmpty()) NgramModel.previousWordOf(textBeforeCursor) else null
+            if (dictionary != null && previous != null && prediction.words.size < SuggestionStripView.WORD_SLOT_COUNT) {
+                publishSuggestions(emoji, withEmail(words, emailSuggestion))
+                val learned = prediction.words
+                suggestionJob = scope.launch(suggestionDispatcher) {
+                    if (sequence != suggestionSequence) return@launch
+                    val fromDictionary = dictionary.predictionsAfter(previous, SuggestionStripView.WORD_SLOT_COUNT)
+                    if (fromDictionary.isEmpty()) return@launch
+                    val merged = NextWordSlots.merge(learned, fromDictionary, SuggestionStripView.WORD_SLOT_COUNT)
+                        .map { WordSuggestion(it, WordSuggestion.Kind.PREDICTION) }
+                    withContext(Dispatchers.Main) {
+                        if (sequence == suggestionSequence && promptActive == host.promptActive()) publishWords(withEmail(merged, emailSuggestion))
+                    }
+                }
+                return
+            }
         }
         publishSuggestions(emoji, withEmail(words, emailSuggestion))
     }
@@ -595,16 +619,7 @@ class SuggestionController(
         val language = host.language()
         // Bigrammes facultatifs (mot précédent, point 1 de docs/autocorrection-roadmap.md) : téléchargés au mieux, une fois par processus.
         if (DictionaryFiles.isInstalled(appContext.filesDir, language)) BigramDownloadWorker.ensure(appContext, language)
-        if (DictionaryLoader.isFullyLoaded(language)) {
-            // Dictionnaire déjà là : seul le modèle de la lettre suivante peut manquer (réglage activé depuis).
-            if (nextLettersAllowed && DictionaryLoader.peek(language)?.nextLetterModelIfBuilt == null) {
-                scope.launch(Dispatchers.Default) {
-                    warmNextLetterModel(language)
-                    withContext(Dispatchers.Main) { onDictionariesLoaded() }
-                }
-            }
-            return
-        }
+        if (DictionaryLoader.isFullyLoaded(language)) return
         // Les dictionnaires ne sont plus dans l'APK : langue pas encore téléchargée (première utilisation, ou mise à jour
         // depuis une version qui les embarquait) = on lance le téléchargement ; le chargement suit à son arrivée.
         if (!DictionaryFiles.isInstalled(appContext.filesDir, language)) {
@@ -621,7 +636,6 @@ class SuggestionController(
             try {
                 // Index des complétions construit ici, en arrière-plan, plutôt qu'à la première lettre tapée.
                 DictionaryLoader.forLanguage(appContext, language).warmSuggestionIndex()
-                warmNextLetterModel(language)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -703,7 +717,10 @@ class SuggestionController(
         logAutocorrectStats(force = true) // phase 6 (debug) : bilan à la sortie de chaque champ
         if (!typedInField || !emailsAllowed || host.promptActive()) return
         typedInField = false
-        val before = host.inputConnection()?.getTextBeforeCursor(TEXT_CONTEXT_LOOKBEHIND, 0)?.toString() ?: return
+        // Le champ quitté ne répond souvent plus (rien, ou vide) : le texte lu au dernier rafraîchissement le remplace.
+        val live = host.inputConnection()?.getTextBeforeCursor(TEXT_CONTEXT_LOOKBEHIND, 0)?.toString()
+        val before = live?.takeIf { it.isNotEmpty() } ?: lastFieldTextBefore ?: return
+        lastFieldTextBefore = null
         // Terminée par une espace ou un retour à la ligne, elle a déjà été retenue à ce moment-là.
         if (before.isEmpty() || before.last().isWhitespace()) return
         recordTypedEmail(before, truncated = before.length >= TEXT_CONTEXT_LOOKBEHIND)
@@ -757,6 +774,7 @@ class SuggestionController(
                 habitsFor = { habitContextFor(it) },
                 stats = autocorrectStats,
                 language = host.language(),
+                touches = if (touchPositionsEnabled) touchTrail.touchesFor(word) else null,
             )
         }
         logAutocorrectStats(force = false)

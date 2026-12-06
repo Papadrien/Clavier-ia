@@ -1,5 +1,5 @@
 plugins {
-    id("com.android.application") version "9.4.0" apply false
+    id("com.android.application") version "9.5.3" apply false
 
     // Room (dictionnaire personnel chiffré, story 1.4) : KSP pour le
     // compilateur Room (kapt est incompatible avec le Kotlin intégré d'AGP 9)
@@ -24,7 +24,7 @@ plugins {
 // classpath buildscript, sans réappliquer le plugin kotlin.android.
 buildscript {
     dependencies {
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.0")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
     }
 }
 
