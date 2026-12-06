@@ -118,7 +118,11 @@ class PremiumActivity : Activity(), PremiumBilling.Listener {
             PremiumBilling.State.PENDING -> showStatus(R.string.premium_status_pending)
             PremiumBilling.State.CANCELLED -> status.visibility = View.GONE
             PremiumBilling.State.UNAVAILABLE -> showStatus(R.string.premium_status_unavailable)
-            PremiumBilling.State.ERROR -> showStatus(R.string.premium_status_error)
+            PremiumBilling.State.ERROR -> {
+                showStatus(R.string.premium_status_error)
+                // Code de diagnostic (voir PremiumBilling.lastErrorCode) : à transmettre au support.
+                billing.lastErrorCode?.let { status.text = getString(R.string.premium_status_with_code, status.text, it) }
+            }
             PremiumBilling.State.IDLE -> if (status.text == getString(R.string.premium_status_restoring)) {
                 showStatus(R.string.premium_status_nothing_to_restore)
             }
