@@ -25,6 +25,11 @@ appris : ni habitudes, ni dictionnaire personnel. Tirages reproductibles (graine
 | `bande.typos.<jeu>.rattrapage.ok` | fautes de `typos.*` mal ou non corrigées dont le bon mot est quand même dans la bande juste avant l'espace (03/12/2026) | plus haut = mieux |
 | `bande.fautes.ok`, `bande.fautes.rattrapage.ok` | fautes des phrases mises de côté : bon mot dans la bande avant l'espace ; et, parmi celles mal ou non corrigées, part que la bande rattrape (03/12/2026) | plus haut = mieux |
 | `frappe.<jeu>.ok / missed / wrong` | 2 000 mots tapés avec un doigt imprécis sur la disposition de la langue (appuis gaussiens autour du centre de la touche visée, dans les deux directions) dont au moins un appui tombe sur une autre touche, corrigés avec la position des appuis ; `frappe.<jeu>.sansPosition.*` : les mêmes, sans la position (04/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `marche.deux.<jeu>.ok / missed / wrong` | 2 000 mots de 3 à 7 lettres abîmés par **deux** fautes de doigt (touche voisine pondérée comme un appui gaussien d'écart-type 0,4, lettre oubliée, doublée, inversion), à distance exacte 2, sans mot précédent ; sous-totaux `.3-4`, `.5`, `.6-7` par longueur du mot visé (frappe en marchant, 18/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `marche.frappe.<jeu>.*` | la simulation de `frappe.*` avec un écart-type 1,6 fois plus grand (0,4 largeur de touche), avec et sans position des appuis (18/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `accentfaute.deux.<jeu>.ok / missed / wrong` | mot à accent ou à apostrophe tapé sans eux, plus **deux** touches voisines ratées (« dpnr » pour « don't ») ; mots d'au moins 4 lettres une fois tapés ainsi ; une lettre qui a sa touche (å, ä, ö, æ, ø, ñ) n'est pas un accent (18/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `marche.espace.lettre / oubli .ok / missed / wrong` | 1 000 paires de mots consécutifs où l'espace est remplacée par une lettre voisine de la barre d'espace (« jesuisnla »), et 300 où elle est oubliée (« bonjourtoi ») ; attendu : les deux mots séparés (18/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `marche.cas.<catégorie>.ok` | cas fixes de `walking-cases.tsv` (fr, en, de, es, it), frappés mot par mot comme `contexte.*` (18/12/2026) | plus haut = mieux |
 | `prediction.motSuivant.ok` | mots de 6 lettres et plus des phrases mises de côté proposés après l'espace qui les précède, avant toute lettre, sans habitudes (bigrammes livrés, 03/12/2026) | plus haut = mieux |
 
 Deux jeux de mots : **courants** (tirés au prorata de la fréquence : ce que l'on tape vraiment) et **varies** (tirés
@@ -44,20 +49,31 @@ kotlinc core/src/main/kotlin core/src/test/kotlin/fr/junade/taipo/bench/Autocorr
 java -cp bench.jar fr.junade.taipo.bench.AutocorrectBenchKt
 ```
 
-`--write-baseline` enregistre une nouvelle référence dans `tools/autocorrect-bench/baseline.txt`. Environ 10 secondes.
+`--lang=<code>` choisit la langue (fr par défaut ; en, es, de, it, pt, nl, pl, ro, cs, hu, sv, da, nb, fi), avec la disposition
+d'origine de la langue. Depuis l'ajout des mesures de frappe en marchant, compter environ 1 min 30 par langue sur un PC à 4 cœurs ;
+les 15 langues tournent en parallèle en 4 à 5 minutes. Sur une console qui n'est pas en UTF-8, ajouter
+`-Dstdout.encoding=UTF-8` pour voir les accents.
+
+`--write-baseline` enregistre une nouvelle référence dans `tools/autocorrect-bench/baseline.txt` (ou `<code>/baseline.txt`).
 
 Dans Gradle : `AutocorrectBaselineTest` (module `core`) relance le banc et échoue si l'une des mesures se dégrade par
 rapport à la référence (tolérance 0,05 point), si un cas de contexte qui passait échoue, ou si une phrase juste est
 changée. Une amélioration ne le fait pas échouer. Il est ignoré si `dictionaries/fr.txt` ou la référence sont
-introuvables. Il ajoute une dizaine de secondes aux tests du module `core`.
+introuvables. Les 15 langues ajoutent environ 11 minutes aux tests du module `core` (mesuré le 18/12/2026 sur 4 cœurs : 1 min 30 pour
+le français, contre 55 s avant les mesures de frappe en marchant).
 
 **Changer la référence** : seulement après une phase voulue, en relançant avec `--write-baseline` et en relisant la
 différence de `baseline.txt` ; jamais pour faire passer une régression.
 
 ## Jeux de test
 
-- `tools/autocorrect-bench/sentences-ok.txt` : 136 phrases françaises justes, dont les pièges (a/à, ou/où, la/là,
-  homophones corrects, élisions, traits d'union, ligatures).
+- `tools/autocorrect-bench/sentences-ok.txt` : 214 phrases françaises justes, dont les pièges (a/à, ou/où, la/là,
+  homophones corrects, élisions, traits d'union, ligatures) et, depuis le 18/12/2026, des mots en n, b, v, c que la coupure d'un
+  mot en deux ne doit jamais séparer (« bonne », « avance », « combien », « canne », « vivant ») ; mêmes ajouts en en, de, es, it.
+- `tools/autocorrect-bench/walking-cases.tsv` (et `en/`, `de/`, `es/`, `it/`) : une vingtaine de cas fixes de frappe en marchant
+  par langue (« lecple » → « l'école », « jesuisnla » → « je suis là », « seebyou » → « see you »), même format que
+  `context-cases.tsv`. Les cas en échec sont dans la référence, préfixés `marche:` : un cas qui passait et ne passe plus fait
+  échouer `AutocorrectBaselineTest`.
 - `tools/autocorrect-bench/context-cases.tsv` : 128 cas « phrase fautive → phrase attendue » répartis en catégories :
   a/à, ou/où, la/là, participe, ce/se, on/ont, son/sont, c'est/s'est, leur/leurs, ça/sa, et/est, peu/peut, accents,
   ligatures, trait d'union, noms, fautes de frappe. Y figurent les cas signalés le 10/10/2026. Ajouter un cas = ajouter une
@@ -772,3 +788,108 @@ Saisie intelligente, actif par défaut) la coupe pour comparer les deux autocorr
 Limites : les appuis simulés sont sans biais (le vrai pouce tombe souvent un peu bas ou de côté) ; un appui hors des rangées de lettres est
 ramené à la rangée la plus proche (pas d'espace ni de rangée de chiffres simulées) ; un appui sur Maj ou Effacer compte pour la lettre la
 plus proche. À valider sur appareil.
+
+## Frappe en marchant, étape 1 : chiffres de départ (18/12/2026)
+
+Étape 1 du plan « nouveau moteur d'autocorrection pour la frappe en marchant » (`docs/plan-autocorrection-frappe-en-marchant.md`) :
+mesurer ce que le moteur rate quand on tape en marchant, d'une main, **sans rien changer au moteur**. Nouvelles mesures (voir le tableau
+du début) : `marche.deux.*`, `marche.frappe.*`, `accentfaute.deux.*`, `marche.espace.*`, `marche.cas.*`. Toutes tournent dans les 15 langues,
+avec la disposition d'origine de chaque langue (AZERTY en français ; QWERTZ en de, cs, hu ; QWERTY nordique en sv, da, nb, fi ; QWERTY
+avec Ñ en espagnol ; QWERTY sinon). Graines fixes, distinctes de celles des mesures existantes : **toutes les mesures déjà en référence
+sont identiques**, dans les 15 langues (vérifié valeur par valeur ; les références n'ont reçu que des lignes ajoutées).
+
+Choix de la simulation :
+
+- **Touche voisine ratée** (`marche.deux`, `accentfaute.deux`) : une voisine de la lettre visée (`KeyProximity.neighborsOf`), tirée avec le
+  poids d'un appui gaussien d'écart-type 0,4 largeur de touche (celui de `marche.frappe`) centré sur la touche visée, rangées 1,25 fois
+  plus hautes que larges. Une voisine de la même rangée est donc 6 à 12 fois plus probable qu'une voisine de la rangée d'à côté.
+- **Lettres voisines de l'espace** (`marche.espace.lettre`) : lues dans la géométrie, jamais une liste fixe. Le banc ajoute sous les
+  rangées de lettres la rangée du bas de Taipo (`KeyboardLayout.punctuationRowWith` : ?123, virgule, emoji, espace de 4,06 unités, point,
+  Entrée) et garde les lettres que `KeyProximity.isNextToSpace` déclare voisines de l'espace. Poids : la largeur de touche au-dessus de la
+  barre, au moins 0,25. AZERTY : c, v, b, n (1), x (0,25). QWERTY et QWERTZ : c, v, b (1), n (0,96), x et m (0,25). Nordique (11 touches,
+  espace plus large) : c, v, b, n (1), x (0,60), m (0,46). La virgule n'est pas voisine de l'espace (l'emoji les sépare), et l'apostrophe
+  AZERTY, qui l'effleure, n'est pas une lettre : aucune n'est tirée.
+- **Paires de mots** (`marche.espace`) : deux mots consécutifs connus du dictionnaire, tirés des phrases mises de côté
+  (`heldout/<code>.txt`). **L'allemand et l'espagnol n'en ont pas** (pas de bigrammes, donc pas de phrases mises de côté) : leurs paires
+  viennent de leurs phrases justes (648 paires en allemand, 462 en espagnol, contre 1 453 à 13 346 ailleurs). Corrigé avec le mot qui
+  précède la paire, sans position des appuis.
+- **Accent oublié** (`accentfaute.deux`) : un caractère qui a sa propre touche (å, ä, ö, æ, ø en nordique, ñ en espagnol) est une lettre,
+  pas un accent, et n'est pas retiré. Le finnois n'a donc aucun mot à tirer (ses ä et ö ont leur touche, pas d'apostrophe) : pas de mesure.
+  Les mots trop courts une fois tapés sans accent ni apostrophe (moins de 4 lettres, comme « n'ai » tapé « bqi ») sont écartés : avec
+  deux lettres fausses sur trois, aucun clavier ne retrouve le mot.
+- **Cas fixes** : fr, en, de, es, it, une vingtaine chacun. Phrases justes ajoutées (mots en n, b, v, c) : 8 en français, 6 en en, de,
+  es, it. Aucune n'est changée aujourd'hui (`phrases.justes.changees` reste à 0 partout).
+
+### Chiffres de départ (moteur actuel, en %)
+
+Deux fautes dans un mot court, et frappe imprécise :
+
+| Langue | `marche.deux.courants` ok / wrong | `marche.deux.varies` | dont 3-4 lettres (courants) | 5 lettres | 6-7 lettres | `marche.frappe.courants` sans → avec position (ok) | `.wrong` avec position |
+|---|---|---|---|---|---|---|---|
+| fr | 29,9 / 40,4 | 45,9 / 31,2 | 4,7 / 57,0 | 29,4 / 36,5 | 62,0 / 22,2 | 62,8 → 62,7 | 15,1 |
+| en | 24,9 / 43,9 | 40,5 / 30,9 | 5,1 / 57,9 | 33,8 / 35,0 | 65,2 / 17,4 | 59,9 → 59,6 | 17,0 |
+| es | 43,0 / 38,8 | 50,6 / 33,8 | 19,3 / 54,2 | 40,9 / 41,9 | 66,0 / 22,7 | 66,0 → 66,3 | 16,0 |
+| de | 35,2 / 55,6 | 50,6 / 45,8 | 16,2 / 68,2 | 40,7 / 53,7 | 65,8 / 34,0 | 60,0 → 59,5 | 21,1 |
+| it | 33,6 / 36,0 | 45,2 / 26,9 | 3,1 / 58,9 | 25,6 / 36,5 | 63,4 / 16,7 | 62,9 → 63,5 | 15,2 |
+| pt | 29,4 / 35,7 | 44,8 / 27,5 | 3,4 / 53,1 | 31,6 / 32,3 | 61,4 / 15,9 | 62,8 → 62,5 | 12,2 |
+| nl | 23,6 / 47,3 | 42,0 / 29,9 | 3,7 / 64,2 | 31,0 / 36,1 | 58,9 / 20,4 | 61,9 → 62,0 | 17,6 |
+| pl | 36,9 / 27,4 | 50,0 / 21,4 | 4,2 / 50,1 | 30,6 / 21,8 | 67,9 / 11,2 | 70,8 → 71,2 | 7,9 |
+| ro | 33,5 / 35,0 | 44,6 / 26,6 | 4,8 / 52,4 | 33,2 / 30,6 | 65,6 / 18,5 | 64,4 → 65,0 | 14,2 |
+| cs | 33,9 / 32,2 | 49,4 / 20,3 | 5,9 / 52,8 | 30,4 / 27,4 | 66,2 / 13,8 | 69,0 → 69,2 | 10,1 |
+| hu | 34,5 / 31,3 | 47,8 / 23,8 | 5,1 / 52,4 | 32,6 / 25,3 | 65,4 / 13,8 | 67,7 → 67,7 | 11,2 |
+| sv | 19,6 / 46,9 | 40,3 / 30,9 | 2,8 / 61,2 | 24,4 / 36,2 | 54,6 / 22,4 | 58,8 → 59,6 | 17,2 |
+| da | 20,6 / 47,0 | 39,4 / 31,8 | 2,8 / 60,3 | 26,5 / 39,0 | 56,7 / 22,9 | 55,4 → 55,1 | 17,9 |
+| nb | 21,6 / 47,9 | 39,3 / 31,4 | 3,0 / 62,7 | 26,0 / 38,2 | 57,3 / 23,6 | 54,6 → 55,3 | 18,0 |
+| fi | 34,5 / 35,5 | 41,2 / 27,9 | 4,7 / 50,8 | 25,9 / 39,6 | 58,1 / 23,5 | 59,7 → 59,8 | 12,8 |
+
+Accent ou apostrophe oubliés avec deux touches ratées, espace ratée, cas fixes :
+
+| Langue | `accentfaute.deux.courants` ok / wrong | `accentfaute.deux.varies` | `marche.espace.lettre` ok / missed / wrong | `marche.espace.oubli` ok / missed / wrong | `marche.cas.total.ok` |
+|---|---|---|---|---|---|
+| fr | 15,9 / 43,3 | 42,5 / 30,6 | 0,0 / 45,4 / 54,6 | 0,0 / 27,3 / 72,7 | 28,6 |
+| en | 0,2 / 45,6 | 3,3 / 71,3 | 0,0 / 54,9 / 45,1 | 0,0 / 31,0 / 69,0 | 15,8 |
+| es | 27,9 / 44,4 | 47,4 / 33,8 | 0,0 / 46,3 / 53,7 | 0,0 / 28,0 / 72,0 | 42,1 |
+| de | 17,8 / 55,1 | 17,0 / 21,5 | 0,0 / 84,4 / 15,6 | 0,0 / 63,0 / 37,0 | 42,1 |
+| it | 38,1 / 37,6 | 58,7 / 22,1 | 0,0 / 50,9 / 49,1 | 0,0 / 32,7 / 67,3 | 55,0 |
+| pt | 24,3 / 35,4 | 52,3 / 22,7 | 0,0 / 52,3 / 47,7 | 0,0 / 30,7 / 69,3 | — |
+| nl | 66,3 / 18,1 | 59,5 / 22,9 | 0,0 / 50,8 / 49,2 | 0,0 / 46,0 / 54,0 | — |
+| pl | 50,1 / 18,5 | 68,6 / 14,0 | 0,0 / 63,2 / 36,8 | 0,0 / 43,3 / 56,7 | — |
+| ro | 34,7 / 33,2 | 60,2 / 21,4 | 0,0 / 48,5 / 51,5 | 0,0 / 29,0 / 71,0 | — |
+| cs | 41,4 / 23,0 | 57,1 / 19,1 | 0,0 / 63,6 / 36,4 | 0,0 / 46,7 / 53,3 | — |
+| hu | 53,7 / 17,3 | 70,8 / 12,3 | 0,0 / 62,6 / 37,4 | 0,0 / 50,3 / 49,7 | — |
+| sv | 9,5 / 31,9 | 21,8 / 36,2 | 0,0 / 52,2 / 47,8 | 0,0 / 31,7 / 68,3 | — |
+| da | 2,7 / 49,9 | 6,8 / 51,6 | 0,0 / 54,6 / 45,4 | 0,0 / 34,7 / 65,3 | — |
+| nb | 9,8 / 41,1 | 14,0 / 42,7 | 0,0 / 49,7 / 50,3 | 0,0 / 32,0 / 68,0 | — |
+| fi | — / — | — / — | 0,0 / 78,5 / 21,5 | 0,0 / 62,7 / 37,3 | — |
+
+Cas fixes par catégorie (réussis, en %) :
+
+| Langue | Élision / apostrophe | Accent | Espace | Deux fautes |
+|---|---|---|---|---|
+| fr | 33,3 | 75,0 | 0 | 20,0 |
+| en | 16,7 (apostrophe) | – | 0 | 33,3 |
+| es | – | 66,7 | 0 | 66,7 |
+| de | – | 71,4 (umlaut) | 0 | 50,0 |
+| it | 100 | 75,0 | 0 | 66,7 |
+
+### Ce que montrent ces chiffres
+
+1. **Deux fautes dans un mot court : presque jamais corrigées.** Sur les mots courants de 3 ou 4 lettres, 2,8 à 5,9 % seulement sont
+   retrouvés (16 à 19 % en allemand et en espagnol), et plus de la moitié sont **remplacés par un autre mot** (50 à 68 %). C'est ce
+   qu'annonçait le plan : `maxDistanceForLength` ne cherche qu'une erreur sous 5 lettres, et `twoEditsMinLengthWithoutContext` bloque les
+   corrections à deux erreurs sous 6 lettres sans mot précédent. À 5 lettres, 24 à 41 % ; à 6-7 lettres, 55 à 66 %, loin des 84 à 94 %
+   de `longues.*.deux` (mots de 8 lettres et plus).
+2. **Doigt imprécis :** avec un écart-type 1,6 fois plus grand, les mots fautifs courants bien corrigés tombent de 88 à 95 %
+   (`frappe.*`) à 55 à 71 % (`marche.frappe.*`), et les mauvaises corrections passent de 2 à 8 % à 8 à 21 %. La position des appuis n'apporte presque
+   rien à ce niveau (de -0,5 à +0,8 point) : elle départage des candidats que la recherche trouve déjà, elle n'en fait pas trouver.
+3. **Accent ou apostrophe oubliés avec deux touches ratées :** très mal en anglais (0,2 % des mots courants : « dpnr » pour « don't »)
+   et en danois (2,7 %), mal en français (15,9 %) et en allemand (17,8 %). Les langues où le banc du 19/11/2026 a activé la recherche sans
+   accents (pl, cs, hu, nl, ro, it) font mieux (35 à 66 %).
+4. **Espace ratée : jamais corrigée** (0 % partout, aucune logique ne coupe un mot), et le plus souvent **remplacée par un seul mot faux**
+   (« offronscla » → « offrons », « ilvcrie » → « Illyrie ») : 36 à 55 % des espaces remplacées par une lettre, 50 à 73 % des espaces
+   oubliées. L'allemand (16 et 37 %) et le finnois (22 et 37 %) laissent plus souvent le mot tel quel, comme un composé inconnu : c'est
+   le danger, noté par le plan, de couper des composés justes.
+5. **Cas fixes :** aucun cas d'espace ne passe (0 sur 32), les cas à deux fautes passent de 20 % (fr) à 67 % (es, it).
+
+Référence régénérée pour les 15 langues (`--write-baseline`) : `AutocorrectBaselineTest` garde désormais ces chiffres, et chaque cas fixe
+qui passe aujourd'hui. Le moteur n'a pas changé.

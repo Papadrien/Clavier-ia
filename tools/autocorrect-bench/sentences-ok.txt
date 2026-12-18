@@ -207,3 +207,12 @@ Il est parti hier.
 Il est très fatigué et il dort.
 Il est grand et beau.
 Le grand et beau château est vieux.
+# Frappe en marchant (18/12/2026) : mots justes avec n, b, v ou c, voisines de l'espace, qu'aucune coupure ne doit séparer.
+Elle a pris une bonne avance.
+Combien coûte cette canne ?
+Il est bien vivant.
+Nous avançons à bonne vitesse.
+Le vent souffle sur la cabane.
+Ils vivaient dans une cabine en bois.
+Une banane suffit avant de courir.
+Il convient de bien conclure.

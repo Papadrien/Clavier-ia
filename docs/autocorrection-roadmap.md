@@ -29,6 +29,15 @@ de Gboard : zones de touche fixes, et position de chaque appui dans sa touche tr
 `KeyProximity.touchPenalty`), horizontalement et verticalement. Mesure : `frappe.*` du banc (voir docs/autocorrection-bench.md, section
 « Position des appuis »).
 
+## Frappe en marchant : nouveau moteur de recherche (plan du 18/12/2026)
+
+Plan : `docs/plan-autocorrection-frappe-en-marchant.md` (socle de recherche d'AOSP LatinIME réécrit en Kotlin : arbre de lettres, modèle
+d'appui, parcours avec coût ; deux fautes dans un mot court, accent et apostrophe oubliés avec une faute, lettre à la place de l'espace).
+
+| Étape | Ce qui change | Effet mesuré |
+|---|---|---|
+| 1. Mesurer (18/12/2026) | Banc seulement : `marche.deux.*`, `marche.frappe.*`, `accentfaute.deux.*`, `marche.espace.*`, cas fixes `walking-cases.tsv` (fr, en, de, es, it), phrases justes en n, b, v, c. Moteur inchangé | Chiffres de départ dans les 15 langues : docs/autocorrection-bench.md, section « Frappe en marchant, étape 1 ». Mots de 3-4 lettres à deux fautes retrouvés : 3 à 6 % (16 à 19 % en de, es) ; espace ratée : 0 % partout |
+
 ## Pour plus tard (point 7)
 
 - **Frappe glissée** (swipe) : incontournable chez Gboard et SwiftKey, mais c'est un projet à part entière (décodage d'une trace sur le

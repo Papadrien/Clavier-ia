@@ -1,0 +1,23 @@
+# Scrivere camminando (passo 1 del piano del 18/12/2026, docs/autocorrection-bench.md): categoria<TAB>digitato<TAB>atteso.
+# Stesse regole di context-cases.tsv. Categorie: elisione (apostrofo dimenticato + errore), accento (accento dimenticato + errore),
+# spazio (lettera vicina alla barra spaziatrice al posto dello spazio, o spazio dimenticato), due (due errori di dito in una parola corta).
+elisione	lacqia	l'acqua
+elisione	unamuca	un'amica
+elisione	dellanbo	dell'anno
+elisione	lultina volta	l'ultima volta
+accento	pwrche	perché
+accento	oiu tardi	più tardi
+accento	cittq	città
+accento	pierche no	perché no
+spazio	comenstai	come stai
+spazio	tibvoglio bene	ti voglio bene
+spazio	anchenio	anche io
+spazio	grazienmille	grazie mille
+spazio	dovevsei	dove sei
+spazio	ciaontutti	ciao tutti
+due	grszue	grazie
+due	swmprw	sempre
+due	dimsni	domani
+due	abcje	anche
+due	qyandi	quando
+due	bwbw	bene

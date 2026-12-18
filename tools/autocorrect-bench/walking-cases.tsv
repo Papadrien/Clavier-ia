@@ -1,0 +1,25 @@
+# Frappe en marchant (étape 1 du plan du 18/12/2026, docs/autocorrection-bench.md) : catégorie<TAB>texte tapé<TAB>texte attendu.
+# Mêmes règles que context-cases.tsv (frappé mot par mot, comme au clavier). Catégories : elision (apostrophe oubliée + faute),
+# accent (accent oublié + faute), espace (lettre voisine de l'espace à la place de l'espace, ou espace oubliée), deux (deux fautes
+# de doigt dans un mot court). Les cas qui échouent aujourd'hui sont les cibles du nouveau moteur ; ils sont listés dans baseline.txt.
+elision	lecple	l'école
+elision	jzi faim	j'ai faim
+elision	cetzit bien	c'était bien
+elision	aujourdhyi	aujourd'hui
+elision	daccotd	d'accord
+elision	qyil vient	qu'il vient
+accent	trzs bien	très bien
+accent	dejz fait	déjà fait
+accent	bientit	bientôt
+accent	fenetrr	fenêtre
+espace	jesuisnla	je suis là
+espace	cestbbon	c'est bon
+espace	onvamanger	on va manger
+espace	bonjourbtoi	bonjour toi
+espace	mercibbeaucoup	merci beaucoup
+espace	je suisvcontent	je suis content
+deux	oiur toi	pour toi
+deux	mrecu	merci
+deux	vzbir	venir
+deux	binjoyr	bonjour
+deux	mzisn	maison

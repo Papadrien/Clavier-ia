@@ -82,8 +82,78 @@ frappe.varies.ok=94.65
 frappe.varies.missed=2.55
 frappe.varies.wrong=2.8
 frappe.varies.surMotValide=3.1
+marche.deux.courants.ok=33.65
+marche.deux.courants.missed=30.35
+marche.deux.courants.wrong=36.0
+marche.deux.courants.3-4.ok=3.15
+marche.deux.courants.3-4.missed=37.91
+marche.deux.courants.3-4.wrong=58.94
+marche.deux.courants.5.ok=25.55
+marche.deux.courants.5.missed=37.99
+marche.deux.courants.5.wrong=36.46
+marche.deux.courants.6-7.ok=63.35
+marche.deux.courants.6-7.missed=19.93
+marche.deux.courants.6-7.wrong=16.73
+marche.deux.courants.surMotValide=7.11
+marche.deux.varies.ok=45.2
+marche.deux.varies.missed=27.95
+marche.deux.varies.wrong=26.85
+marche.deux.varies.3-4.ok=3.55
+marche.deux.varies.3-4.missed=45.18
+marche.deux.varies.3-4.wrong=51.27
+marche.deux.varies.5.ok=23.28
+marche.deux.varies.5.missed=38.24
+marche.deux.varies.5.wrong=38.48
+marche.deux.varies.6-7.ok=57.49
+marche.deux.varies.6-7.missed=22.51
+marche.deux.varies.6-7.wrong=20.0
+marche.deux.varies.surMotValide=3.19
+marche.frappe.courants.sansPosition.ok=62.9
+marche.frappe.courants.sansPosition.missed=23.15
+marche.frappe.courants.sansPosition.wrong=13.95
+marche.frappe.courants.ok=63.55
+marche.frappe.courants.missed=21.3
+marche.frappe.courants.wrong=15.15
+marche.frappe.courants.surMotValide=4.35
+marche.frappe.varies.sansPosition.ok=63.65
+marche.frappe.varies.sansPosition.missed=25.8
+marche.frappe.varies.sansPosition.wrong=10.55
+marche.frappe.varies.ok=65.0
+marche.frappe.varies.missed=24.55
+marche.frappe.varies.wrong=10.45
+marche.frappe.varies.surMotValide=0.74
+accentfaute.deux.courants.ok=38.1
+accentfaute.deux.courants.missed=24.3
+accentfaute.deux.courants.wrong=37.6
+accentfaute.deux.courants.surMotValide=2.06
+accentfaute.deux.varies.ok=58.7
+accentfaute.deux.varies.missed=19.2
+accentfaute.deux.varies.wrong=22.1
+accentfaute.deux.varies.surMotValide=0.6
+marche.espace.lettre.ok=0.0
+marche.espace.lettre.missed=50.9
+marche.espace.lettre.wrong=49.1
+marche.espace.lettre.surMotValide=0.1
+marche.espace.oubli.ok=0.0
+marche.espace.oubli.missed=32.67
+marche.espace.oubli.wrong=67.33
+marche.espace.oubli.surMotValide=5.36
+marche.cas.elisione.ok=100.0
+marche.cas.accento.ok=75.0
+marche.cas.spazio.ok=0.0
+marche.cas.due.ok=66.67
+marche.cas.total.ok=55.0
 [failing-cases]
 accenti	La citta e bella.
 accenti	Pero non ho tempo.
 errori	Sono molto stancho.
+marche:accento	pierche no
+marche:spazio	comenstai
+marche:spazio	tibvoglio bene
+marche:spazio	anchenio
+marche:spazio	grazienmille
+marche:spazio	dovevsei
+marche:spazio	ciaontutti
+marche:due	abcje
+marche:due	bwbw
 [changed-sentences]
