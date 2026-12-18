@@ -11,6 +11,8 @@ import fr.junade.taipo.dictionary.InflectionRules
 import fr.junade.taipo.dictionary.KeyProximity
 import fr.junade.taipo.dictionary.NgramModel
 import fr.junade.taipo.dictionary.TypedTouches
+import fr.junade.taipo.dictionary.search.SearchEngine
+import fr.junade.taipo.dictionary.search.SearchSettings
 import fr.junade.taipo.suggestion.WordText
 import java.io.File
 import java.util.Random
@@ -324,7 +326,19 @@ object AutocorrectBench {
         base.sentencesPath, base.casesPath, base.baselinePath + ".compare", base.accentPolicy,
     )
 
+    /** Le même profil avec la référence du moteur TRIE (`baseline-trie.txt` à côté de `baseline.txt`). */
+    fun withTrieBaseline(base: Profile): Profile = Profile(
+        base.language, base.proximity, base.inflections, base.candidateMinFrequency, base.confidence, base.context,
+        base.sentencesPath, base.casesPath, base.baselinePath.removeSuffix(".txt") + "-trie.txt", base.accentPolicy,
+    )
+
     private var profile: Profile = FRENCH
+
+    /**
+     * Moteur de recherche des candidats (étape 2 du plan du 18/12/2026) : `main --engine=trie` mesure le nouveau moteur, avec sa
+     * propre référence (`baseline-trie.txt`, jamais vérifiée par `AutocorrectBaselineTest`). Le moteur d'origine par défaut.
+     */
+    var engine: SearchEngine = SearchEngine.LEGACY
 
     class Report(
         /** Mesures en pour cent (« typos.courants.ok » = 93,4), dans l'ordre d'affichage. */
@@ -397,6 +411,7 @@ object AutocorrectBench {
             confidence = profile.confidence, // la même décision que la langue de l'application (DictionaryLoader)
             accentPolicy = profile.accentPolicy,
             ngrams = loadNgrams(root),
+            search = SearchSettings.forLanguage(profile.language, engine, SPACE_SLIPS[profile.proximity]?.keys),
         )
     }
 
@@ -1552,10 +1567,15 @@ object AutocorrectBench {
     }
 }
 
-/** `main [--lang=<code>] [--write-baseline]` : affiche le rapport du banc (fr par défaut ; en, es, de, it, pt, nl, pl, ro, cs, hu, sv, da, nb, fi). */
+/**
+ * `main [--lang=<code>] [--engine=trie] [--write-baseline]` : affiche le rapport du banc (fr par défaut ; en, es, de, it, pt, nl, pl, ro,
+ * cs, hu, sv, da, nb, fi). `--engine=trie` : nouveau moteur de recherche (étape 2 du plan du 18/12/2026), référence `baseline-trie.txt`.
+ */
 fun main(args: Array<String>) {
     val root = AutocorrectBench.findRoot(File(System.getProperty("user.dir")))
-    val profile = when {
+    val trie = "--engine=trie" in args
+    if (trie) AutocorrectBench.engine = SearchEngine.TRIE
+    val chosen = when {
         "--lang=en-legacy" in args -> AutocorrectBench.ENGLISH_LEGACY
         "--lang=en" in args -> AutocorrectBench.ENGLISH
         "--lang=es" in args -> AutocorrectBench.SPANISH
@@ -1569,6 +1589,7 @@ fun main(args: Array<String>) {
         else -> args.firstOrNull { it.startsWith("--lang=") }?.removePrefix("--lang=")?.let { AutocorrectBench.ADDED[it] }
             ?: AutocorrectBench.FRENCH
     }
+    val profile = if (trie) AutocorrectBench.withTrieBaseline(chosen) else chosen
     val report = AutocorrectBench.run(root, profile)
     println(report.render())
     if ("--write-baseline" in args) {

@@ -37,6 +37,7 @@ d'appui, parcours avec coût ; deux fautes dans un mot court, accent et apostrop
 | Étape | Ce qui change | Effet mesuré |
 |---|---|---|
 | 1. Mesurer (18/12/2026) | Banc seulement : `marche.deux.*`, `marche.frappe.*`, `accentfaute.deux.*`, `marche.espace.*`, cas fixes `walking-cases.tsv` (fr, en, de, es, it), phrases justes en n, b, v, c. Moteur inchangé | Chiffres de départ dans les 15 langues : docs/autocorrection-bench.md, section « Frappe en marchant, étape 1 ». Mots de 3-4 lettres à deux fautes retrouvés : 3 à 6 % (16 à 19 % en de, es) ; espace ratée : 0 % partout |
+| 2. Nouveau socle (18/12/2026) | Paquet `dictionary.search` : `WordTrie`, `TouchModel`, `TrieSearch`, `SearchSettings` (moteur `LEGACY` / `TRIE`, élisions, coûts d'espace, langues à composés). `Dictionary` appelle `TrieSearch` quand `TRIE` est choisi, même concours et même décision. Banc `--engine=trie`. L'application garde `LEGACY` | Moteur d'origine inchangé (15 références identiques). TRIE au banc : espace ratée 0 → 85-97 %, accent + deux fautes fr 16 → 25 %, de 18 → 43 % ; mots courts à deux fautes inchangés (bloqués par la décision) ; reculs à régler : mots inconnus corrigés, langues qui cherchaient sans accents, une phrase allemande. Détail : docs/autocorrection-bench.md, « étape 2 » |
 
 ## Pour plus tard (point 7)
 
