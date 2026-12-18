@@ -1032,3 +1032,103 @@ Mesures d'avant (fautes simples, mots justes inconnus, phrases justes) :
 
 Références du moteur TRIE enregistrées (`baseline-trie.txt`, 15 langues), pour suivre le réglage de l'étape 3. Le moteur reste derrière
 `SearchEngine.TRIE`, jamais choisi par l'application tant que le banc ne montre pas qu'il fait mieux partout.
+
+
+## Frappe en marchant, étape 3 : réglage du moteur TRIE (18/12/2026)
+
+Étape 3 du plan : réglage du moteur TRIE au banc. **L'application garde le moteur d'origine** ; ses références (`baseline.txt`) sont
+inchangées et `AutocorrectBaselineTest` passe. Les références du moteur TRIE (`baseline-trie.txt`, 15 langues) sont régénérées. Chaque
+réglage et son effet mesuré : docs/autocorrection-roadmap.md, « Étape 3 : chaque réglage et son effet mesuré ».
+
+Réglages retenus (moteur TRIE seulement) :
+
+- Apostrophe tapée gardée dans le mot tapé, coût final des accents par alignement exact sur la forme réelle (l'accent d'une lettre mal
+  tapée ne coûte rien de plus, retirer un accent tapé coûte une faute).
+- Coupures : parties courtes courantes, élision selon les règles de `elisionRestoration`, suite attendue par les bigrammes, sauf quand
+  aucun mot seul n'est trouvé et que les mots sont tapés sans faute ; parties sans faute dans les langues à composés ; coupure plus chère
+  en espagnol (pas de bigrammes).
+- Trois fautes là où la décision les accepte, comme le moteur d'origine (mot à trois fautes retenu seulement sans mot à deux fautes).
+- Apostrophe ajoutée avec des lettres ajoutées : une faute ; accent changé avec deux fautes pas toutes deux probables : une faute.
+- Décision : mot de 3 à 5 lettres à deux fautes corrigé sans contexte si les deux fautes sont probables (coût ≤ 4) et la marge ≥ 4.
+
+### Moteur d'origine → moteur TRIE réglé (en %, mêmes tirages)
+
+Frappe en marchant :
+
+| Langue | marche.deux.courants.ok | marche.deux.courants.wrong | marche.deux.courants.3-4.ok | marche.frappe.courants.ok | marche.frappe.courants.wrong |
+|---|---|---|---|---|---|
+| fr | 29,9 → 42,5 | 40,4 → 37,3 | 4,7 → 26,6 | 62,7 → 67,1 | 15,1 → 13,7 |
+| en | 24,9 → 39,7 | 43,9 → 38,0 | 5,1 → 25,4 | 59,6 → 66,0 | 17,0 → 14,2 |
+| es | 43,0 → 48,0 | 38,8 → 40,2 | 19,3 → 31,0 | 66,3 → 68,8 | 16,0 → 15,1 |
+| de | 35,2 → 42,3 | 55,6 → 57,5 | 16,2 → 28,6 | 59,5 → 62,9 | 21,1 → 20,9 |
+| it | 33,6 → 44,6 | 36,0 → 32,2 | 3,1 → 22,6 | 63,5 → 67,3 | 15,2 → 13,8 |
+| pt | 29,4 → 41,2 | 35,7 → 31,9 | 3,4 → 22,0 | 62,5 → 69,2 | 12,2 → 11,3 |
+| nl | 23,6 → 35,0 | 47,3 → 42,1 | 3,7 → 19,1 | 62,0 → 65,7 | 17,6 → 15,8 |
+| pl | 36,9 → 53,6 | 27,4 → 22,4 | 4,2 → 31,3 | 71,2 → 76,2 | 7,9 → 6,2 |
+| ro | 33,5 → 45,5 | 35,0 → 31,2 | 4,8 → 24,7 | 65,0 → 70,7 | 14,2 → 10,9 |
+| cs | 33,9 → 48,8 | 32,2 → 26,6 | 5,9 → 28,4 | 69,2 → 75,7 | 10,1 → 8,7 |
+| hu | 34,5 → 49,1 | 31,3 → 24,8 | 5,1 → 26,6 | 67,7 → 73,7 | 11,2 → 8,5 |
+| sv | 19,6 → 33,8 | 46,9 → 40,9 | 2,8 → 23,6 | 59,6 → 64,5 | 17,2 → 14,4 |
+| da | 20,6 → 31,4 | 47,0 → 41,4 | 2,8 → 19,2 | 55,1 → 60,2 | 17,9 → 15,8 |
+| nb | 21,6 → 31,2 | 47,9 → 42,5 | 3,0 → 17,7 | 55,3 → 59,8 | 18,0 → 15,8 |
+| fi | 34,5 → 42,5 | 35,5 → 31,5 | 4,7 → 20,6 | 59,8 → 64,5 | 12,8 → 10,4 |
+
+Accent oublié avec deux fautes, espace ratée, cas fixes :
+
+| Langue | accentfaute.deux.courants.ok | accentfaute.deux.courants.wrong | marche.espace.lettre.ok | marche.espace.lettre.wrong | marche.espace.oubli.ok | marche.espace.oubli.wrong | marche.cas.total.ok |
+|---|---|---|---|---|---|---|---|
+| fr | 15,9 → 28,5 | 43,3 → 40,5 | 0,0 → 87,1 | 54,6 → 10,6 | 0,0 → 70,7 | 72,7 → 26,7 | 28,6 → 81,0 |
+| en | 0,2 → 12,3 | 45,6 → 41,9 | 0,0 → 87,8 | 45,1 → 9,1 | 0,0 → 72,7 | 69,0 → 22,3 | 15,8 → 84,2 |
+| es | 27,9 → 46,1 | 44,4 → 39,8 | 0,0 → 95,9 | 53,7 → 3,8 | 0,0 → 70,0 | 72,0 → 26,7 | 42,1 → 84,2 |
+| de | 17,8 → 50,3 | 55,1 → 49,4 | 0,0 → 87,5 | 15,6 → 1,7 | 0,0 → 43,7 | 37,0 → 20,0 | 42,1 → 84,2 |
+| it | 38,1 → 52,9 | 37,6 → 27,9 | 0,0 → 87,4 | 49,1 → 9,6 | 0,0 → 75,0 | 67,3 → 23,3 | 55,0 → 85,0 |
+| pt | 24,3 → 47,1 | 35,4 → 24,5 | 0,0 → 85,5 | 47,7 → 10,2 | 0,0 → 71,3 | 69,3 → 25,0 | — |
+| nl | 66,3 → 67,4 | 18,1 → 17,8 | 0,0 → 77,5 | 49,2 → 15,2 | 0,0 → 7,0 | 54,0 → 47,7 | — |
+| pl | 50,1 → 55,1 | 18,5 → 17,2 | 0,0 → 77,4 | 36,8 → 15,1 | 0,0 → 61,0 | 56,7 → 29,0 | — |
+| ro | 34,7 → 38,8 | 33,2 → 31,4 | 0,0 → 76,3 | 51,5 → 18,6 | 0,0 → 57,7 | 71,0 → 35,3 | — |
+| cs | 41,4 → 46,0 | 23,0 → 23,8 | 0,0 → 75,3 | 36,4 → 16,6 | 0,0 → 61,3 | 53,3 → 30,7 | — |
+| hu | 53,7 → 58,2 | 17,3 → 18,5 | 0,0 → 73,4 | 37,4 → 16,1 | 0,0 → 32,7 | 49,7 → 48,7 | — |
+| sv | 9,5 → 19,8 | 31,9 → 30,1 | 0,0 → 78,0 | 47,8 → 16,3 | 0,0 → 21,0 | 68,3 → 61,0 | — |
+| da | 2,7 → 6,2 | 49,9 → 48,4 | 0,0 → 77,0 | 45,4 → 17,3 | 0,0 → 18,7 | 65,3 → 62,0 | — |
+| nb | 9,8 → 15,4 | 41,1 → 41,4 | 0,0 → 70,3 | 50,3 → 21,8 | 0,0 → 18,3 | 68,0 → 63,0 | — |
+| fi | — | — | 0,0 → 80,2 | 21,5 → 9,4 | 0,0 → 45,3 | 37,3 → 35,0 | — |
+
+Mesures d'avant :
+
+| Langue | typos.courants.ok | typos.courants.wrong | longues.courants.deux.ok | inconnus.courants.faux | inconnus.varies.faux | heldout.fautes.ok | heldout.justes.faux | phrases.justes.changees |
+|---|---|---|---|---|---|---|---|---|
+| fr | 94,5 → 94,5 | 3,8 → 3,8 | 91,0 → 90,3 | 74,7 → 76,3 | 65,3 → 66,0 | 94,9 → 94,9 | 0,2 → 0,2 | 0,0 → 0,0 |
+| en | 93,6 → 93,6 | 2,5 → 2,5 | 90,3 → 90,3 | 63,7 → 65,3 | 61,3 → 62,0 | 95,5 → 95,5 | 0,0 → 0,0 | 0,0 → 0,0 |
+| es | 94,0 → 94,0 | 3,4 → 3,4 | 89,3 → 87,0 | 73,3 → 74,3 | 70,7 → 75,0 | — | — | 0,0 → 0,0 |
+| de | 96,9 → 96,8 | 3,1 → 3,2 | 94,0 → 93,0 | 97,7 → 97,7 | 78,0 → 79,0 | — | — | 0,0 → 0,0 |
+| it | 95,3 → 95,4 | 2,7 → 2,7 | 87,0 → 86,3 | 82,7 → 84,0 | 76,7 → 79,3 | 97,8 → 97,8 | 0,0 → 0,0 | 0,0 → 0,0 |
+| pt | 94,6 → 94,6 | 2,4 → 2,4 | 91,3 → 90,3 | 69,3 → 70,3 | 63,0 → 63,3 | 96,4 → 96,4 | 0,0 → 0,0 | 0,0 → 0,0 |
+| nl | 96,0 → 96,0 | 2,4 → 2,4 | 91,3 → 91,3 | 82,7 → 83,7 | 66,3 → 67,0 | 96,7 → 96,7 | 0,0 → 0,0 | 0,0 → 0,0 |
+| pl | 95,8 → 95,8 | 2,5 → 2,5 | 90,0 → 90,0 | 75,7 → 74,7 | 73,7 → 71,7 | 97,3 → 97,3 | 0,0 → 0,0 | 0,0 → 0,0 |
+| ro | 92,2 → 92,2 | 5,2 → 5,2 | 91,3 → 91,7 | 81,7 → 77,3 | 80,3 → 80,0 | 96,6 → 96,7 | 0,0 → 0,0 | 0,0 → 0,0 |
+| cs | 93,7 → 93,8 | 4,0 → 3,9 | 93,7 → 93,7 | 81,0 → 81,3 | 75,0 → 76,3 | 95,0 → 95,0 | 0,0 → 0,0 | 0,0 → 0,0 |
+| hu | 95,7 → 95,8 | 2,6 → 2,6 | 92,7 → 92,7 | 79,0 → 79,7 | 73,7 → 75,3 | 96,0 → 96,0 | 0,0 → 0,0 | 0,0 → 0,0 |
+| sv | 93,5 → 93,5 | 4,0 → 4,0 | 94,3 → 94,3 | 71,0 → 72,0 | 71,3 → 73,7 | 93,8 → 93,8 | 0,0 → 0,0 | 0,0 → 0,0 |
+| da | 93,4 → 93,4 | 3,8 → 3,8 | 91,3 → 91,3 | 76,7 → 77,7 | 77,3 → 78,7 | 95,9 → 95,9 | 0,0 → 0,0 | 0,0 → 0,0 |
+| nb | 92,8 → 92,8 | 3,8 → 3,8 | 91,0 → 90,3 | 75,0 → 75,7 | 77,0 → 80,0 | 94,7 → 94,7 | 0,0 → 0,0 | 0,0 → 0,0 |
+| fi | 95,3 → 95,3 | 2,7 → 2,7 | 84,3 → 84,3 | 77,7 → 77,7 | 76,3 → 77,3 | 97,0 → 97,0 | 0,1 → 0,1 | 0,0 → 0,0 |
+
+### Bilan par rapport aux objectifs du plan
+
+1. **Nette hausse de `marche.*.ok` et `accentfaute.deux.*.ok` : atteint dans les 15 langues.** Deux fautes dans un mot de 3-4 lettres :
+   3-19 → 18-31 % ; `marche.deux.courants.ok` + 5 à + 17 points ; `marche.frappe.courants.ok` + 2 à + 7 ; accent + deux fautes + 1 à
+   + 23 ; espace ratée 0 → 70-96 % ; cas fixes en échec fr 15 → 4, en 16 → 3.
+2. **Mauvaises corrections** : en baisse presque partout. Hausses restantes : `marche.deux.courants.wrong` es + 1,4 et de + 1,9 (langues
+   où la distance prime), `accentfaute.deux.courants.wrong` cs + 0,8, hu + 1,2, nb + 0,3.
+3. **Phrases justes changées : 0 partout** ; `heldout.justes.faux` et `valides.*.faux` inchangés.
+4. **Mots justes inconnus : objectif (+ 0,1 point au plus) non atteint** dans 13 langues : + 0,3 à + 2,6 points, es (variés) + 4,3
+   (pl et ro baissent). Cas restants, surtout des **coupures en deux mots courants** d'un mot retiré du dictionnaire pour la mesure
+   (« about » → « a bout », « demain » → « de main », « coastguard » → « coast guard ») : les bigrammes ne les distinguent pas des vraies
+   espaces oubliées (seuil sur le nombre de suites vues : 20 % des espaces oubliées perdues pour 1 point d'inconnus). Dans la vraie liste,
+   ces mots sont connus et ne sont jamais coupés.
+5. **Mots longs à deux fautes** : es - 2,3, de - 1,0, pt - 1,0, fr, it, nb - 0,7 ; égaux ailleurs.
+6. **Temps** (p50 du banc, 8 langues lancées en même temps sur 4 cœurs, à prendre comme un ordre de grandeur) : 0,4 à 1,4 ms contre 0,1 à
+   1,1 ms ; environ deux fois le moteur d'origine. Mesure sur téléphone : étape 6.
+
+À décider avant l'étape 4 (bascule de l'application) : accepter ces écarts sur les mots inconnus et les mots longs, ou continuer le
+réglage (par exemple une mesure d'inconnus sans les mots composés de deux mots courants).

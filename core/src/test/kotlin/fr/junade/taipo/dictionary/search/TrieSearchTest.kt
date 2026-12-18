@@ -107,7 +107,7 @@ class TrieSearchTest {
     fun `le budget depend de la longueur`() {
         assertTrue(TrieSearch.budgetFor(3) < TrieSearch.budgetFor(6))
         assertTrue(TrieSearch.budgetFor(6) < TrieSearch.budgetFor(12))
-        assertEquals(2, TrieSearch.maxEditsFor(4))
+        assertTrue(TrieSearch.budgetFor(6, threeEdits = true) > TrieSearch.budgetFor(6))
     }
 
     @Test

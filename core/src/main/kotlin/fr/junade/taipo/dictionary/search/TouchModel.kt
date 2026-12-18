@@ -31,8 +31,10 @@ internal class TouchModel(
     val swap: Double = if (proximity.isEnabled) proximity.swapCost.toDouble() else COST_NORMAL
 
     // Coût de chaque lettre tapée si elle est en trop (doublée, voisine d'une lettre adjacente, ou de l'espace en bord de mot).
+    // Une apostrophe tapée en trop coûte au plus [APOSTROPHE_EXTRA] : celle d'un mot élidé que l'arbre range sans apostrophe.
     private val extras: DoubleArray = DoubleArray(typed.length) { index ->
-        if (proximity.isEnabled) proximity.extraLetterCost(typed, index).toDouble() else COST_NORMAL
+        val cost = if (proximity.isEnabled) proximity.extraLetterCost(typed, index).toDouble() else COST_NORMAL
+        if (typed[index] == '\'') minOf(cost, APOSTROPHE_EXTRA) else cost
     }
 
     // Coûts de remplacement déjà calculés : par lettre du mot voulu, un tableau sur les lettres tapées.
@@ -79,5 +81,6 @@ internal class TouchModel(
         const val COST_NORMAL = 4.0
 
         private const val HALF_KEY = 0.5
+        private const val APOSTROPHE_EXTRA = 1.0
     }
 }

@@ -96,6 +96,16 @@ class WordTrie private constructor(
         }
 
         /**
+         * Forme du mot **tapé** pour le parcours : comme [bareForm], mais l'apostrophe reste. Tapée, c'est une vraie touche (en AZERTY,
+         * voisine de « n » : « gé'iale » pour « géniale ») ; la retirer décalerait toutes les lettres qui suivent. Une apostrophe en trop
+         * coûte peu ([TouchModel]), et celle d'un mot élidé (« j'ao » pour « j'ai ») passe ainsi presque gratuitement.
+         */
+        fun typedForm(word: String, keepsLetter: (Char) -> Boolean): String {
+            if ('\'' !in word) return bareForm(word, keepsLetter)
+            return word.split('\'').joinToString("'") { bareForm(it, keepsLetter) }
+        }
+
+        /**
          * Arbre des mots de [words] (minuscules, sans doublon) avec leurs fréquences [frequencies]. [keepsLetter] : voir [bareForm].
          * Les formes nues sont triées puis insérées dans l'ordre : chaque nouveau nœud est le dernier enfant de son parent, ce qui
          * garde les enfants rangés par lettre sans les déplacer.

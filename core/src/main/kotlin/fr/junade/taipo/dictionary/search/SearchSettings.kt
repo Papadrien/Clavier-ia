@@ -28,7 +28,7 @@ enum class SearchEngine {
  * Coûts dans l'unité de [fr.junade.taipo.dictionary.KeyProximity.editCost] : 2 = faute probable (touche voisine, lettre oubliée),
  * 4 = faute quelconque.
  */
-class SearchSettings(
+data class SearchSettings(
     val engine: SearchEngine = SearchEngine.LEGACY,
     /**
      * Élisions de la langue (partie avant l'apostrophe, minuscules) : « lecple » peut se lire « l' » + « école ». Le mot qui suit
@@ -54,6 +54,33 @@ class SearchSettings(
      * géométrie ([KeyProximity.isNextToSpace]), comme dans l'application.
      */
     val spaceNeighbors: Set<Char>? = null,
+    /**
+     * Étape 3 : une partie de coupure (deux lettres ou plus) doit valoir au moins la fréquence du mot le plus courant divisée par cette
+     * part (« ai si » pour « ainsi » : des mots courants ; « arr rient » : non).
+     */
+    val splitPartMinShare: Long = SPLIT_PART_MIN_SHARE,
+    /**
+     * Étape 3 : quand le modèle de bigrammes connaît le mot de gauche, la suite « gauche droite » doit avoir au moins ce bonus
+     * ([fr.junade.taipo.dictionary.NgramModel.bonus]) : « je suis » oui, « veiller ai » non. Null : pas d'exigence.
+     */
+    val splitMinBonus: Double? = SPLIT_MIN_BONUS,
+    /**
+     * Étape 3 : quand aucun mot seul n'est trouvé, une coupure de mots courants est permise même sans bigramme qui la soutienne
+     * (« jesuisnla » sans mot proche) ; quand un mot seul existe, il garde l'avantage.
+     */
+    val unsupportedSplitsWhenAlone: Boolean = true,
+    /**
+     * Étape 3 : mot court à deux fautes ([fr.junade.taipo.dictionary.CorrectionConfidence.twoEditsMinLengthWithoutContext]) corrigé
+     * sans contexte si le coût de frappe de la correction (unités de [KeyProximity.editCost]) ne dépasse pas cette valeur. Null : jamais.
+     */
+    val shortTwoEditsMaxCost: Int? = SHORT_TWO_EDITS_MAX_COST,
+    /** Étape 3 : marge minimale sur le suivant ([fr.junade.taipo.dictionary.CandidateContest.margin]) pour [shortTwoEditsMaxCost]. */
+    val shortTwoEditsMinMargin: Double = SHORT_TWO_EDITS_MIN_MARGIN,
+    /**
+     * Étape 3 : un accent ou une apostrophe tapés (appui long, choix voulu) mais absents du candidat coûtent une faute entière
+     * (« moitié » ne devient pas « moitie »).
+     */
+    val removedAccentCost: Double = REMOVED_ACCENT_COST,
 ) {
 
     /** Vrai si [c] (forme nue, minuscule) touche la barre d'espace. */
@@ -68,7 +95,24 @@ class SearchSettings(
         /** Langues à composés : la coupure sans lettre retirée n'est admise que si tout le reste la soutient fortement. */
         const val COMPOUND_FORGOTTEN_SPACE_COST = 8.0
         const val COMPOUND_SPACE_SLIP_COST = 3.0
+
+        /**
+         * Étape 3 : langue sans bigrammes livrés (espagnol ; l'allemand est déjà une langue à composés) : rien ne vérifie la suite des
+         * mots d'une coupure, qui coûte donc plus (banc es : mots longs 85,3 -> 87,0 %, espace ratée 96 % gardée, oubliée 80 -> 70 %).
+         */
+        const val NO_BIGRAM_SPACE_SLIP_COST = 3.5
+        const val NO_BIGRAM_FORGOTTEN_SPACE_COST = 4.5
+        private val WITHOUT_BIGRAMS = setOf(KeyboardLanguage.ES)
         const val MAX_PARTS = 3
+        const val SPLIT_PART_MIN_SHARE = 100_000L
+        const val SPLIT_MIN_BONUS = 0.0
+        const val REMOVED_ACCENT_COST = 4.0
+
+        /** Étape 3 (banc fr/en : 3 sans effet, 5 trop de mauvaises corrections) : deux touches probables au plus. */
+        const val SHORT_TWO_EDITS_MAX_COST = 4
+
+        /** Étape 3 (banc fr/en : 0 / 2 / 4) : 4 garde les mauvaises corrections sous celles du moteur historique. */
+        const val SHORT_TWO_EDITS_MIN_MARGIN = 4.0
 
         /** Comportement d'avant l'étape 2 : moteur d'origine. */
         val LEGACY = SearchSettings()
@@ -103,8 +147,16 @@ class SearchSettings(
                     KeyboardLanguage.IT -> ITALIAN_ELISIONS
                     else -> emptySet()
                 },
-                spaceSlipCost = if (compounds) COMPOUND_SPACE_SLIP_COST else SPACE_SLIP_COST,
-                forgottenSpaceCost = if (compounds) COMPOUND_FORGOTTEN_SPACE_COST else FORGOTTEN_SPACE_COST,
+                spaceSlipCost = when {
+                    compounds -> COMPOUND_SPACE_SLIP_COST
+                    language in WITHOUT_BIGRAMS -> NO_BIGRAM_SPACE_SLIP_COST
+                    else -> SPACE_SLIP_COST
+                },
+                forgottenSpaceCost = when {
+                    compounds -> COMPOUND_FORGOTTEN_SPACE_COST
+                    language in WITHOUT_BIGRAMS -> NO_BIGRAM_FORGOTTEN_SPACE_COST
+                    else -> FORGOTTEN_SPACE_COST
+                },
                 compounds = compounds,
                 spaceNeighbors = spaceNeighbors,
             )

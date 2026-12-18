@@ -2,6 +2,7 @@ package fr.junade.taipo.dictionary.search
 
 import fr.junade.taipo.dictionary.CandidateScore
 import fr.junade.taipo.dictionary.KeyProximity
+import fr.junade.taipo.dictionary.WordForms
 import kotlin.math.ln
 
 /**
@@ -25,6 +26,8 @@ internal class TrieSearch(
     private val trie: WordTrie,
     private val keepsLetter: (Char) -> Boolean,
     private val accentCost: Double,
+    /** Coût d'un accent ou d'une apostrophe tapés mais absents du candidat : compte aussi pour une faute (voir [SearchSettings]). */
+    private val removedAccentCost: Double = SearchSettings.REMOVED_ACCENT_COST,
 ) {
 
     /** Reçoit chaque mot trouvé : forme réelle, fréquence, coût du chemin (accents compris), nombre de fautes. */
@@ -63,11 +66,11 @@ internal class TrieSearch(
 
     /**
      * Visite tous les mots dont le chemin coûte au plus [budget] avec au plus [maxEdits] fautes pour le mot tapé de [model].
-     * [typedMarks] : accents et apostrophes du mot tapé (voir [marksOf]), pour compter ceux qui changent.
+     * [typedReal] : le mot tapé tel quel (minuscules, accents compris), pour juger les accents de chaque mot trouvé (voir [finalCost]).
      */
-    fun search(model: TouchModel, typedMarks: String, budget: Double, maxEdits: Int, pruner: Pruner? = null, visitor: Visitor) {
+    fun search(model: TouchModel, typedReal: String, budget: Double, maxEdits: Int, pruner: Pruner? = null, visitor: Visitor) {
         if (model.typed.isEmpty()) return
-        Walk(model, typedMarks, budget, maxEdits, pruner, visitor).run()
+        Walk(model, typedReal, budget, maxEdits, pruner, visitor).run()
     }
 
     /** Lettres qui comptent comme accent ou apostrophe : celles que l'arbre efface ([WordTrie.bareForm]). */
@@ -82,23 +85,146 @@ internal class TrieSearch(
         return marks?.toString() ?: ""
     }
 
-    /** Nombre d'accents ou d'apostrophes à changer pour passer de [typedMarks] à [candidateMarks] (multiensembles). */
+    /** Accents du mot tapé (voir [marksOf]), sans ses apostrophes : celles-ci restent dans le parcours ([WordTrie.typedForm]). */
+    fun typedMarksOf(word: String): String = marksOf(word).replace("'", "")
+
+    /**
+     * Accents et apostrophes qui changent entre [typedMarks] et [candidateMarks] (multiensembles) : ceux que le candidat ajoute
+     * (oubliés à la frappe) et ceux qu'il retire (tapés exprès, par appui long). Résultat : ajoutés + [REMOVED_SHIFT] x retirés.
+     */
     private fun markChanges(typedMarks: String, candidateMarks: String): Int {
         if (typedMarks.isEmpty()) return candidateMarks.length
-        if (candidateMarks.isEmpty()) return typedMarks.length
         val remaining = StringBuilder(typedMarks)
         var added = 0
         for (c in candidateMarks) {
             val at = remaining.indexOf(c.toString())
             if (at >= 0) remaining.deleteCharAt(at) else added++
         }
-        return maxOf(added, remaining.length)
+        // Un accent remplacé par un autre (é tapé, è voulu) compte comme un ajout, pas comme un retrait.
+        val removed = (remaining.length - added).coerceAtLeast(0)
+        return added + REMOVED_SHIFT * removed
     }
+
+    /** Coût et fautes d'un mot trouvé, accents compris. */
+    private class Final(val cost: Double, val edits: Int)
+
+    /**
+     * Coût final de [word] (forme réelle) pour le mot tapé [typedReal] : l'alignement est refait sur les formes réelles, pour que
+     * l'accent d'une lettre déjà fautive ne coûte rien de plus (« vexf » -> « vexé » : une touche voisine, pas une touche et un
+     * accent), qu'un accent oublié sur une lettre bien tapée coûte [accentCost] (sans faute) et qu'un accent tapé mais retiré coûte
+     * [removedAccentCost] (une faute). Repli quand les formes ne s'alignent pas lettre à lettre (« œ », « ß ») : le coût du
+     * parcours, plus le décompte des accents qui changent ([markChanges]). [pathCost], [pathEdits] : ceux du parcours.
+     */
+    @Suppress("LongParameterList")
+    private fun finalCost(model: TouchModel, typedReal: String, typedMarks: String, word: String, pathCost: Double, pathEdits: Int): Final {
+        if (typedReal == word) return Final(0.0, 0)
+        // Ni accent ni apostrophe d'un côté comme de l'autre : le parcours a déjà le bon coût.
+        if (typedMarks.isEmpty() && '\'' !in typedReal && marksOf(word).isEmpty()) return Final(pathCost, pathEdits)
+        val final = if (typedReal.length == model.typed.length && alignsLetterByLetter(word)) {
+            aligned(model, typedReal, word)
+        } else {
+            val changes = markChanges(typedMarks, marksOf(word))
+            val removed = changes / REMOVED_SHIFT
+            Final(pathCost + accentCost * (changes % REMOVED_SHIFT) + removedAccentCost * removed, pathEdits + removed)
+        }
+        // Apostrophe ajoutée avec des lettres ajoutées (« property » -> « property's », « islam » -> « l'islam ») : une autre forme
+        // du mot tapé plutôt qu'une faute de frappe ; l'apostrophe y compte comme une lettre oubliée (faute et coût), comme dans le
+        // moteur historique. Seule (« jai » -> « j'ai »), elle reste sans faute.
+        val addsApostrophe = '\'' in word && '\'' !in typedReal && word.count { it != '\'' } > model.typed.length
+        if (addsApostrophe) return Final(final.cost - accentCost + model.missing, final.edits + 1)
+        // Accent changé en plus de deux fautes qui ne sont pas toutes deux probables (« entkalkt » -> « enthält » : touche lointaine et
+        // lettre oubliée) : l'accent compte comme une faute, comme dans le moteur d'origine. Deux touches voisines ratées et un accent
+        // oublié (« dpnr » -> « don't ») restent à deux fautes.
+        val accentsChanged = final.cost > pathCost
+        return if (accentsChanged && final.edits >= 2 && pathCost > TWO_PROBABLE_FAULTS) Final(final.cost, final.edits + 1) else final
+    }
+
+    /** Vrai si chaque lettre de [word] a une seule lettre nue (pas de « œ » ni de « ß »). */
+    private fun alignsLetterByLetter(word: String): Boolean = word.all { it.code < ASCII_END || it == '\'' || bareChar(it) != null }
+
+    /** Lettre nue de [c] ([WordTrie.bareForm]) si elle tient en une lettre ; null sinon. */
+    private fun bareChar(c: Char): Char? {
+        if (c.code < ASCII_END || keepsLetter(c)) return c
+        val folded = WordForms.foldAccents(c.toString())
+        return folded.singleOrNull()
+    }
+
+    /** Alignement pondéré de [typed] (mot tapé réel) sur [word], mêmes pas que le parcours, avec les accents (voir [finalCost]). */
+    private fun aligned(model: TouchModel, typed: String, word: String): Final {
+        val m = word.length
+        var twoAgo = DoubleArray(m + 1)
+        var above = DoubleArray(m + 1)
+        var row = DoubleArray(m + 1)
+        var twoAgoEdits = IntArray(m + 1)
+        var aboveEdits = IntArray(m + 1)
+        var rowEdits = IntArray(m + 1)
+        for (j in 1..m) {
+            above[j] = above[j - 1] + missingCost(model, word[j - 1])
+            aboveEdits[j] = aboveEdits[j - 1] + if (word[j - 1] == '\'') 0 else 1
+        }
+        for (i in 1..typed.length) {
+            val t = typed[i - 1]
+            row[0] = above[0] + model.extra(i - 1)
+            rowEdits[0] = aboveEdits[0] + 1
+            for (j in 1..m) {
+                val c = word[j - 1]
+                var cost = above[j - 1] + replaceCost(model, i - 1, t, c)
+                var edits = aboveEdits[j - 1] + replaceEdits(model, i - 1, t, c)
+                fun take(candidate: Double, candidateEdits: Int) {
+                    if (candidate < cost || (candidate == cost && candidateEdits < edits)) {
+                        cost = candidate
+                        edits = candidateEdits
+                    }
+                }
+                take(row[j - 1] + missingCost(model, c), rowEdits[j - 1] + if (c == '\'') 0 else 1)
+                take(above[j] + model.extra(i - 1), aboveEdits[j] + 1)
+                if (isSwapAt(typed, word, i, j)) take(twoAgo[j - 2] + model.swap, twoAgoEdits[j - 2] + 1)
+                row[j] = cost
+                rowEdits[j] = edits
+            }
+            val recycled = twoAgo
+            twoAgo = above
+            above = row
+            row = recycled
+            val recycledEdits = twoAgoEdits
+            twoAgoEdits = aboveEdits
+            aboveEdits = rowEdits
+            rowEdits = recycledEdits
+        }
+        return Final(above[m], aboveEdits[m])
+    }
+
+    /** Vrai si les lettres [i] - 1 et [i] de [typed] sont celles de [j] - 1 et [j] de [word], inversées (indices à partir de 1). */
+    private fun isSwapAt(typed: String, word: String, i: Int, j: Int): Boolean =
+        i >= 2 && j >= 2 && typed[i - 1] != word[j - 1] && typed[i - 1] == word[j - 2] && typed[i - 2] == word[j - 1]
+
+    /** Lettre [c] du mot voulu absente du mot tapé : une apostrophe oubliée coûte [accentCost], sans faute. */
+    private fun missingCost(model: TouchModel, c: Char): Double = if (c == '\'') accentCost else model.missing
+
+    /** Coût de lire [c] (lettre réelle du mot voulu) pour la lettre tapée [t] (position [index]). */
+    private fun replaceCost(model: TouchModel, index: Int, t: Char, c: Char): Double {
+        if (t == c) return 0.0
+        val bare = bareChar(c) ?: c
+        if (bare != model.typed[index]) return model.replace(index, bare) // autre touche : l'accent de [c] ne coûte rien de plus
+        // Même lettre de base : seul l'accent change. Retirer un accent tapé exprès coûte une faute.
+        return if (isAccentRemoved(model, index, t, c)) removedAccentCost else accentCost
+    }
+
+    /** Fautes comptées pour [replaceCost] : une autre touche, ou un accent tapé retiré. */
+    private fun replaceEdits(model: TouchModel, index: Int, t: Char, c: Char): Int {
+        if (t == c) return 0
+        val bare = bareChar(c) ?: c
+        if (bare != model.typed[index]) return 1
+        return if (isAccentRemoved(model, index, t, c)) 1 else 0
+    }
+
+    /** Vrai si la lettre tapée [t] portait un accent et que [c], de même lettre de base, n'en porte pas. */
+    private fun isAccentRemoved(model: TouchModel, index: Int, t: Char, c: Char): Boolean = t != model.typed[index] && c == model.typed[index]
 
     /** Un parcours de l'arbre : lignes de programmation dynamique, une par profondeur. */
     private inner class Walk(
         private val model: TouchModel,
-        private val typedMarks: String,
+        private val typedReal: String,
         private val budget: Double,
         private val maxEdits: Int,
         private val pruner: Pruner?,
@@ -111,6 +237,7 @@ internal class TrieSearch(
         private val edits = Array(maxDepth + 1) { IntArray(n + 1) }
         private val labels = CharArray(maxDepth + 1)
         private val extras = DoubleArray(n) { model.extra(it) }
+        private val typedMarks = typedMarksOf(typedReal)
 
         // Plus petit nombre de fautes de la dernière ligne remplie, parmi ses cases dans le budget (voir [Pruner]).
         private var rowMinEdits = 0
@@ -147,8 +274,8 @@ internal class TrieSearch(
             var entry = trie.firstEntry[node]
             while (entry >= 0) {
                 val word = trie.entryWord[entry]
-                val total = cost + accentCost * markChanges(typedMarks, marksOf(word))
-                visitor.visit(word, trie.entryFrequency[entry], total, faults)
+                val final = finalCost(model, typedReal, typedMarks, word, cost, faults)
+                if (final.edits <= maxEdits) visitor.visit(word, trie.entryFrequency[entry], final.cost, final.edits)
                 entry = trie.entryNext[entry]
             }
         }
@@ -286,8 +413,10 @@ internal class TrieSearch(
             val partBudget = minOf(budget, partBudgetFor(length))
             val found = ArrayList<Hit>()
             // Accents du mot tapé : seulement si la forme nue s'aligne lettre à lettre sur la forme réelle.
-            val marks = if (typedReal.length == typed.length) marksOf(typedReal.substring(from, to)) else ""
-            search(model.slice(from, to), marks, partBudget, partEditsFor(length)) { word, frequency, cost, edits ->
+            val real = if (typedReal.length == typed.length) typedReal.substring(from, to) else typed.substring(from, to)
+            // Langue à mots composés : parties sans faute (« schwesterherz » n'est pas « schwestern herz »).
+            val partEdits = if (settings.compounds) 0 else partEditsFor(length)
+            search(model.slice(from, to), real, partBudget, partEdits) { word, frequency, cost, edits ->
                 if (accepts(word, length)) found += Hit(word, frequency, cost, edits)
             }
             found.sortedByDescending { it.score }.take(MAX_PART_HITS)
@@ -324,20 +453,27 @@ internal class TrieSearch(
 
     companion object {
         private const val INFINITE = Double.MAX_VALUE / 4
+
+        // Codage des changements d'accents (voir [markChanges]) : ajoutés + REMOVED_SHIFT x retirés.
+        private const val REMOVED_SHIFT = 1_000
         private const val ASCII_END = 128
 
-        /** Budget de coût (unité de [KeyProximity.editCost]) selon la longueur du mot tapé (plan : 4,5 / 8,5 / 12,5). */
-        fun budgetFor(length: Int): Double = when {
+        /**
+         * Budget de coût (unité de [KeyProximity.editCost]) selon la longueur du mot tapé (plan : 4,5 / 8,5 / 12,5) ; le plus grand dès
+         * que trois fautes sont permises ([threeEdits]).
+         */
+        fun budgetFor(length: Int, threeEdits: Boolean = false): Double = when {
+            threeEdits -> LONG_BUDGET
             length <= SHORT_WORD -> SHORT_BUDGET
             length < LONG_WORD -> MEDIUM_BUDGET
             else -> LONG_BUDGET
         }
 
-        /** Nombre maximal de fautes selon la longueur (plan : deux jusqu'à 8 lettres, trois au-delà) : jamais un mot refait. */
-        fun maxEditsFor(length: Int): Int = if (length < LONG_WORD) 2 else 3
-
         private const val SHORT_WORD = 3
         private const val LONG_WORD = 9
+
+        /** Coût de deux fautes probables (2 + 2, unités de [KeyProximity.editCost]), plus une marge pour la position des appuis. */
+        private const val TWO_PROBABLE_FAULTS = 5.0
         private const val SHORT_BUDGET = 4.5
         private const val MEDIUM_BUDGET = 8.5
         private const val LONG_BUDGET = 12.5
