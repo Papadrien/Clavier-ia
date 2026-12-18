@@ -50,16 +50,16 @@ java -cp bench.jar fr.junade.taipo.bench.AutocorrectBenchKt
 ```
 
 `--lang=<code>` choisit la langue (fr par défaut ; en, es, de, it, pt, nl, pl, ro, cs, hu, sv, da, nb, fi), avec la disposition
-d'origine de la langue. Depuis l'ajout des mesures de frappe en marchant, compter environ 1 min 30 par langue sur un PC à 4 cœurs ;
-les 15 langues tournent en parallèle en 4 à 5 minutes. Sur une console qui n'est pas en UTF-8, ajouter
-`-Dstdout.encoding=UTF-8` pour voir les accents.
+d'origine de la langue. Depuis l'étape 4 de la frappe en marchant (18/12/2026), le banc mesure **le nouveau moteur de recherche**
+(`SearchEngine.TRIE`), comme l'application : compter 3 à 4 minutes par langue sur un PC à 4 cœurs, les 15 langues en parallèle en
+environ 16 minutes. Sur une console qui n'est pas en UTF-8, ajouter `-Dstdout.encoding=UTF-8` pour voir les accents.
 
 `--write-baseline` enregistre une nouvelle référence dans `tools/autocorrect-bench/baseline.txt` (ou `<code>/baseline.txt`).
 
-`--engine=trie` (18/12/2026) mesure le nouveau moteur de recherche (étape 2 du plan de la frappe en marchant, voir plus bas) au lieu du
-moteur d'origine, sur les mêmes tirages ; avec `--write-baseline`, sa référence va dans `baseline-trie.txt` (ou
-`<code>/baseline-trie.txt`), que `AutocorrectBaselineTest` ne vérifie pas. Compter deux à trois fois plus longtemps qu'avec le moteur
-d'origine (les 15 langues en parallèle : environ 16 minutes sur 4 cœurs).
+`--engine=legacy` mesure le moteur de recherche d'origine, sur les mêmes tirages, le temps qu'il reste dans le code (une version, en
+debug) ; avec `--write-baseline`, sa référence va dans `baseline-engine-legacy.txt` (ou `<code>/baseline-engine-legacy.txt`), que
+`AutocorrectBaselineTest` ne vérifie pas. Environ 1 min 30 par langue. Avant l'étape 4, c'était l'inverse : moteur d'origine par
+défaut et `--engine=trie` pour le nouveau (référence `baseline-trie.txt`, devenue `baseline.txt`).
 
 Dans Gradle : `AutocorrectBaselineTest` (module `core`) relance le banc et échoue si l'une des mesures se dégrade par
 rapport à la référence (tolérance 0,05 point), si un cas de contexte qui passait échoue, ou si une phrase juste est
@@ -1132,3 +1132,22 @@ Mesures d'avant :
 
 À décider avant l'étape 4 (bascule de l'application) : accepter ces écarts sur les mots inconnus et les mots longs, ou continuer le
 réglage (par exemple une mesure d'inconnus sans les mots composés de deux mots courants).
+
+## Frappe en marchant, étape 4 : bascule (18/12/2026)
+
+Les écarts de l'étape 3 (mots justes inconnus, mots longs, temps) sont acceptés le 18/12/2026. Le plan prévoyait qu'une langue en recul
+sur `inconnus.*.faux` garde l'ancien moteur ; décision prise de basculer **les 15 langues** ensemble.
+
+- **Application** : `DictionaryLoader` construit les dictionnaires avec `SearchSettings.forLanguage(langue, SearchEngine.TRIE)` (listes
+  complètes et de démarrage). Lettres voisines de l'espace lues dans la géométrie du clavier.
+- **Retour à l'ancien moteur, une version, en debug seulement** : Paramètres du clavier > Saisie intelligente > « Nouveau moteur de
+  correction (debug) » (`KeyboardPreferences.isTrieSearchEnabled`). Le changer oublie les dictionnaires chargés
+  (`DictionaryLoader.evictAll`), reconstruits au prochain champ. En release, toujours le nouveau moteur.
+- **Banc et références** : le nouveau moteur par défaut ; `baseline.txt` contient ses chiffres (les `baseline-trie.txt` de l'étape 3)
+  et `AutocorrectBaselineTest` le vérifie désormais (le test de `:core` dure donc plus longtemps). Ancienne référence :
+  `baseline-engine-legacy.txt`, mesurée par `--engine=legacy`. `Dictionary` garde le moteur d'origine par défaut dans `:core` (tests
+  unitaires inchangés) : c'est l'application qui choisit.
+- **Corrections en deux mots et habitudes** (vérifié) : `HabitSignals.changedWord` ne retient rien d'une correction qui change le
+  nombre de mots. Une coupure n'est donc ni apprise ni marquée refusée après deux annulations ; à surveiller à l'étape 5.
+- **Reste du plan** : supprimer l'ancien moteur et le code devenu inutile (`indicesByLength`, masques de lettres, `touchPenalty` s'il
+  ne sert plus) dans la version suivante, une fois l'étape 5 (essai sur téléphone) passée.

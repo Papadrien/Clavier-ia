@@ -155,6 +155,8 @@
     <string name="keyboard_settings_swipe_typing_description">Fai scorrere il dito da una lettera all\'altra senza sollevarlo: la parola viene scritta quando lo sollevi. Tocca un suggerimento per cambiarla; ⌫ subito dopo cancella l\'intera parola.</string>
     <string name="keyboard_settings_touch_position_switch">Posizione nel tasto (debug)</string>
     <string name="keyboard_settings_touch_position_description">Attivo: la correzione automatica tiene conto di dove cade il dito in ogni tasto. Disattivo: correzione di prima, per confrontare. Sempre attivo nella versione pubblicata.</string>
+    <string name="keyboard_settings_trie_search_switch">Nuovo motore di correzione (debug)</string>
+    <string name="keyboard_settings_trie_search_description">Attivo: correzioni del nuovo motore (due errori in parole brevi, spazio mancato). Disattivo: motore di prima, per confrontare. Sempre attivo nella versione pubblicata.</string>
     <string name="keyboard_settings_habits_switch">Impara dalle mie abitudini</string>
     <string name="keyboard_settings_habits_description">La tastiera ricorda le correzioni che annulli e i tuoi indirizzi email, crittografati e solo su questo dispositivo.</string>
     <string name="keyboard_settings_habits_clear">Cancella le mie abitudini di correzione</string>

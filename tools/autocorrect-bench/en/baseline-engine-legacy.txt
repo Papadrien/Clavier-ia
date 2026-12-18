@@ -1,0 +1,168 @@
+# Référence du banc d'autocorrection (docs/autocorrection-bench.md). Générée par `main --write-baseline`.
+# À régénérer volontairement quand une phase de la refonte change le comportement, jamais pour masquer une régression.
+[metrics]
+typos.courants.voisine.ok=94.6
+typos.courants.oubli.ok=78.3
+typos.courants.doublon.ok=95.3
+typos.courants.inversion.ok=97.9
+typos.courants.ajout.ok=95.7
+typos.courants.accent.ok=0.0
+typos.courants.apostrophe.ok=100.0
+typos.courants.ok=93.63
+typos.courants.missed=3.82
+typos.courants.wrong=2.55
+typos.courants.surMotValide=77.97
+bande.typos.courants.rattrapage.ok=44.76
+typos.varies.voisine.ok=91.8
+typos.varies.oubli.ok=77.4
+typos.varies.doublon.ok=96.4
+typos.varies.inversion.ok=97.0
+typos.varies.ajout.ok=96.9
+typos.varies.accent.ok=0.0
+typos.varies.apostrophe.ok=100.0
+typos.varies.ok=93.25
+typos.varies.missed=2.68
+typos.varies.wrong=4.07
+typos.varies.surMotValide=80.78
+bande.typos.varies.rattrapage.ok=33.33
+valides.courants.faux=0.0
+valides.courants.restaure=0.64
+valides.varies.faux=0.0
+valides.varies.restaure=0.68
+longues.courants.deux.ok=90.33
+longues.courants.deux.wrong=5.33
+longues.courants.trois.ok=75.33
+longues.courants.trois.wrong=11.67
+longues.varies.deux.ok=88.33
+longues.varies.deux.wrong=7.33
+longues.varies.trois.ok=80.0
+longues.varies.trois.wrong=9.33
+accentfaute.courants.ok=2.5
+accentfaute.courants.wrong=89.3
+accentfaute.varies.ok=8.2
+accentfaute.varies.wrong=85.3
+inconnus.courants.faux=63.67
+inconnus.varies.faux=61.33
+phrases.justes.changees=0.0
+contexte.its-it's.ok=100.0
+contexte.your-you're.ok=100.0
+contexte.their-there.ok=100.0
+contexte.to-too.ok=83.33
+contexte.then-than.ok=83.33
+contexte.lose-loose.ok=60.0
+contexte.whose-who's.ok=100.0
+contexte.modal-of.ok=100.0
+contexte.a-an.ok=100.0
+contexte.capital-i.ok=100.0
+contexte.glued-words.ok=100.0
+contexte.apostrophe.ok=100.0
+contexte.typo.ok=100.0
+contexte.total.ok=95.51
+heldout.fautes.ok=95.49
+heldout.fautes.wrong=1.43
+heldout.fautes.missed=3.07
+heldout.fautes.sansContexte.ok=92.03
+heldout.fautes.surMotValide=14.59
+bande.fautes.ok=97.42
+bande.fautes.rattrapage.ok=42.75
+completion.frappesEconomisees.ok=60.38
+completion.fautes.ok=93.85
+prediction.motSuivant.ok=3.31
+heldout.justes.faux=0.01
+heldout.justes.restaure=0.0
+frappe.courants.sansPosition.ok=89.25
+frappe.courants.sansPosition.missed=6.05
+frappe.courants.sansPosition.wrong=4.7
+frappe.courants.ok=89.65
+frappe.courants.missed=5.7
+frappe.courants.wrong=4.65
+frappe.courants.surMotValide=5.48
+frappe.varies.sansPosition.ok=90.05
+frappe.varies.sansPosition.missed=4.9
+frappe.varies.sansPosition.wrong=5.05
+frappe.varies.ok=91.55
+frappe.varies.missed=4.4
+frappe.varies.wrong=4.05
+frappe.varies.surMotValide=2.53
+marche.deux.courants.ok=24.9
+marche.deux.courants.missed=31.25
+marche.deux.courants.wrong=43.85
+marche.deux.courants.3-4.ok=5.13
+marche.deux.courants.3-4.missed=36.96
+marche.deux.courants.3-4.wrong=57.91
+marche.deux.courants.5.ok=33.75
+marche.deux.courants.5.missed=31.27
+marche.deux.courants.5.wrong=34.99
+marche.deux.courants.6-7.ok=65.24
+marche.deux.courants.6-7.missed=17.38
+marche.deux.courants.6-7.wrong=17.38
+marche.deux.courants.surMotValide=12.74
+marche.deux.varies.ok=40.55
+marche.deux.varies.missed=28.55
+marche.deux.varies.wrong=30.9
+marche.deux.varies.3-4.ok=5.9
+marche.deux.varies.3-4.missed=38.19
+marche.deux.varies.3-4.wrong=55.9
+marche.deux.varies.5.ok=22.63
+marche.deux.varies.5.missed=41.57
+marche.deux.varies.5.wrong=35.8
+marche.deux.varies.6-7.ok=54.42
+marche.deux.varies.6-7.missed=21.97
+marche.deux.varies.6-7.wrong=23.61
+marche.deux.varies.surMotValide=5.17
+marche.frappe.courants.sansPosition.ok=59.85
+marche.frappe.courants.sansPosition.missed=24.65
+marche.frappe.courants.sansPosition.wrong=15.5
+marche.frappe.courants.ok=59.6
+marche.frappe.courants.missed=23.4
+marche.frappe.courants.wrong=17.0
+marche.frappe.courants.surMotValide=5.48
+marche.frappe.varies.sansPosition.ok=60.55
+marche.frappe.varies.sansPosition.missed=26.6
+marche.frappe.varies.sansPosition.wrong=12.85
+marche.frappe.varies.ok=61.7
+marche.frappe.varies.missed=25.1
+marche.frappe.varies.wrong=13.2
+marche.frappe.varies.surMotValide=1.43
+accentfaute.deux.courants.ok=0.2
+accentfaute.deux.courants.missed=54.2
+accentfaute.deux.courants.wrong=45.6
+accentfaute.deux.courants.surMotValide=0.89
+accentfaute.deux.varies.ok=3.3
+accentfaute.deux.varies.missed=25.4
+accentfaute.deux.varies.wrong=71.3
+accentfaute.deux.varies.surMotValide=1.19
+marche.espace.lettre.ok=0.0
+marche.espace.lettre.missed=54.9
+marche.espace.lettre.wrong=45.1
+marche.espace.lettre.surMotValide=0.1
+marche.espace.oubli.ok=0.0
+marche.espace.oubli.missed=31.0
+marche.espace.oubli.wrong=69.0
+marche.espace.oubli.surMotValide=5.06
+marche.cas.apostrophe.ok=16.67
+marche.cas.space.ok=0.0
+marche.cas.two.ok=33.33
+marche.cas.total.ok=15.79
+[failing-cases]
+to-too	Its to early to tell.
+then-than	I would rather walk then drive.
+lose-loose	The screw is to lose.
+lose-loose	Let the dog lose in the park.
+marche:apostrophe	we dpnt know
+marche:apostrophe	cabt wait
+marche:apostrophe	didbt see
+marche:apostrophe	thsts fine
+marche:apostrophe	isbt it
+marche:space	seebyou
+marche:space	thankbyou
+marche:space	goodnmorning
+marche:space	howbare you
+marche:space	whatnis this
+marche:space	comenhere
+marche:space	rightnnow
+marche:two	jelli
+marche:two	agsun
+marche:two	wirls
+marche:two	nrvwr
+[changed-sentences]
