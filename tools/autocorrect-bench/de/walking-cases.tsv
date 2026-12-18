@@ -1,0 +1,22 @@
+# Tippen beim Gehen (Schritt 1 des Plans vom 18.12.2026, docs/autocorrection-bench.md): Kategorie<TAB>getippt<TAB>erwartet.
+# Gleiche Regeln wie context-cases.tsv. Kategorien: umlaut (Umlaut vergessen + Tippfehler), leerzeichen (Buchstabe neben der
+# Leertaste statt Leerzeichen, oder Leerzeichen vergessen), zwei (zwei Fingerfehler in einem kurzen Wort).
+umlaut	ubwr	über
+umlaut	naturlicj	natürlich
+umlaut	fruhwr	früher
+umlaut	ubrigena	übrigens
+umlaut	konnwn	können
+umlaut	spatet	später
+umlaut	fzr dich	für dich
+leerzeichen	ichbbin da	ich bin da
+leerzeichen	wiengeht es	wie geht es
+leerzeichen	bisbmorgen	bis morgen
+leerzeichen	ichnweiß nicht	ich weiß nicht
+leerzeichen	dasnist gut	das ist gut
+leerzeichen	esvgeht	es geht
+zwei	jwute	heute
+zwei	nivjt	nicht
+zwei	sbwr	aber
+zwei	dsnm	dann
+zwei	inmwr	immer
+zwei	gwrb	gern

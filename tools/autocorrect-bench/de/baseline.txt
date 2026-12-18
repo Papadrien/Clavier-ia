@@ -77,6 +77,66 @@ frappe.varies.ok=93.7
 frappe.varies.missed=2.85
 frappe.varies.wrong=3.45
 frappe.varies.surMotValide=1.19
+marche.deux.courants.ok=35.2
+marche.deux.courants.missed=9.15
+marche.deux.courants.wrong=55.65
+marche.deux.courants.3-4.ok=16.18
+marche.deux.courants.3-4.missed=15.67
+marche.deux.courants.3-4.wrong=68.15
+marche.deux.courants.5.ok=40.66
+marche.deux.courants.5.missed=5.6
+marche.deux.courants.5.wrong=53.73
+marche.deux.courants.6-7.ok=65.78
+marche.deux.courants.6-7.missed=0.19
+marche.deux.courants.6-7.wrong=34.03
+marche.deux.courants.surMotValide=11.27
+marche.deux.varies.ok=50.65
+marche.deux.varies.missed=3.6
+marche.deux.varies.wrong=45.75
+marche.deux.varies.3-4.ok=12.99
+marche.deux.varies.3-4.missed=16.45
+marche.deux.varies.3-4.wrong=70.56
+marche.deux.varies.5.ok=36.07
+marche.deux.varies.5.missed=5.94
+marche.deux.varies.5.wrong=57.99
+marche.deux.varies.6-7.ok=61.98
+marche.deux.varies.6-7.missed=0.6
+marche.deux.varies.6-7.wrong=37.42
+marche.deux.varies.surMotValide=4.26
+marche.frappe.courants.sansPosition.ok=60.05
+marche.frappe.courants.sansPosition.missed=19.4
+marche.frappe.courants.sansPosition.wrong=20.55
+marche.frappe.courants.ok=59.45
+marche.frappe.courants.missed=19.4
+marche.frappe.courants.wrong=21.15
+marche.frappe.courants.surMotValide=3.19
+marche.frappe.varies.sansPosition.ok=49.9
+marche.frappe.varies.sansPosition.missed=39.15
+marche.frappe.varies.sansPosition.wrong=10.95
+marche.frappe.varies.ok=50.65
+marche.frappe.varies.missed=39.1
+marche.frappe.varies.wrong=10.25
+marche.frappe.varies.surMotValide=0.55
+accentfaute.deux.courants.ok=17.8
+accentfaute.deux.courants.missed=27.1
+accentfaute.deux.courants.wrong=55.1
+accentfaute.deux.courants.surMotValide=1.38
+accentfaute.deux.varies.ok=17.0
+accentfaute.deux.varies.missed=61.5
+accentfaute.deux.varies.wrong=21.5
+accentfaute.deux.varies.surMotValide=0.0
+marche.espace.lettre.ok=0.0
+marche.espace.lettre.missed=84.4
+marche.espace.lettre.wrong=15.6
+marche.espace.lettre.surMotValide=0.0
+marche.espace.oubli.ok=0.0
+marche.espace.oubli.missed=63.0
+marche.espace.oubli.wrong=37.0
+marche.espace.oubli.surMotValide=1.96
+marche.cas.umlaut.ok=71.43
+marche.cas.leerzeichen.ok=0.0
+marche.cas.zwei.ok=50.0
+marche.cas.total.ok=42.11
 [failing-cases]
 umlaut	Ich mochte ein Glas Wasser.
 eszett	Er ist grosser als ich.
@@ -88,4 +148,15 @@ wir-wie	Wie können morgen kommen.
 wurde-würde	Ich wurde das nie tun.
 wurde-würde	Sie wurden gern früher gehen.
 tippfehler	Ich möchte einen Kaffe.
+marche:umlaut	ubwr
+marche:umlaut	spatet
+marche:leerzeichen	ichbbin da
+marche:leerzeichen	wiengeht es
+marche:leerzeichen	bisbmorgen
+marche:leerzeichen	ichnweiß nicht
+marche:leerzeichen	dasnist gut
+marche:leerzeichen	esvgeht
+marche:zwei	sbwr
+marche:zwei	dsnm
+marche:zwei	gwrb
 [changed-sentences]

@@ -70,3 +70,10 @@ Che bello vederti!
 Va bene, a dopo.
 Non c'è niente da fare.
 È possibile prenotare un tavolo?
+# Scrivere camminando (18/12/2026): parole giuste con n, b, v o c, vicine alla barra spaziatrice, che nessuna divisione deve separare.
+Abbiamo bevuto un buon vino.
+Vieni con noi domani.
+Benvenuti nella nostra cabina.
+Il bambino cammina con calma.
+Cerchiamo una banca vicina.
+Non vedo niente di nuovo.

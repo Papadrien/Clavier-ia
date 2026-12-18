@@ -84,9 +84,85 @@ frappe.varies.ok=91.55
 frappe.varies.missed=4.4
 frappe.varies.wrong=4.05
 frappe.varies.surMotValide=2.53
+marche.deux.courants.ok=24.9
+marche.deux.courants.missed=31.25
+marche.deux.courants.wrong=43.85
+marche.deux.courants.3-4.ok=5.13
+marche.deux.courants.3-4.missed=36.96
+marche.deux.courants.3-4.wrong=57.91
+marche.deux.courants.5.ok=33.75
+marche.deux.courants.5.missed=31.27
+marche.deux.courants.5.wrong=34.99
+marche.deux.courants.6-7.ok=65.24
+marche.deux.courants.6-7.missed=17.38
+marche.deux.courants.6-7.wrong=17.38
+marche.deux.courants.surMotValide=12.74
+marche.deux.varies.ok=40.55
+marche.deux.varies.missed=28.55
+marche.deux.varies.wrong=30.9
+marche.deux.varies.3-4.ok=5.9
+marche.deux.varies.3-4.missed=38.19
+marche.deux.varies.3-4.wrong=55.9
+marche.deux.varies.5.ok=22.63
+marche.deux.varies.5.missed=41.57
+marche.deux.varies.5.wrong=35.8
+marche.deux.varies.6-7.ok=54.42
+marche.deux.varies.6-7.missed=21.97
+marche.deux.varies.6-7.wrong=23.61
+marche.deux.varies.surMotValide=5.17
+marche.frappe.courants.sansPosition.ok=59.85
+marche.frappe.courants.sansPosition.missed=24.65
+marche.frappe.courants.sansPosition.wrong=15.5
+marche.frappe.courants.ok=59.6
+marche.frappe.courants.missed=23.4
+marche.frappe.courants.wrong=17.0
+marche.frappe.courants.surMotValide=5.48
+marche.frappe.varies.sansPosition.ok=60.55
+marche.frappe.varies.sansPosition.missed=26.6
+marche.frappe.varies.sansPosition.wrong=12.85
+marche.frappe.varies.ok=61.7
+marche.frappe.varies.missed=25.1
+marche.frappe.varies.wrong=13.2
+marche.frappe.varies.surMotValide=1.43
+accentfaute.deux.courants.ok=0.2
+accentfaute.deux.courants.missed=54.2
+accentfaute.deux.courants.wrong=45.6
+accentfaute.deux.courants.surMotValide=0.89
+accentfaute.deux.varies.ok=3.3
+accentfaute.deux.varies.missed=25.4
+accentfaute.deux.varies.wrong=71.3
+accentfaute.deux.varies.surMotValide=1.19
+marche.espace.lettre.ok=0.0
+marche.espace.lettre.missed=54.9
+marche.espace.lettre.wrong=45.1
+marche.espace.lettre.surMotValide=0.1
+marche.espace.oubli.ok=0.0
+marche.espace.oubli.missed=31.0
+marche.espace.oubli.wrong=69.0
+marche.espace.oubli.surMotValide=5.06
+marche.cas.apostrophe.ok=16.67
+marche.cas.space.ok=0.0
+marche.cas.two.ok=33.33
+marche.cas.total.ok=15.79
 [failing-cases]
 to-too	Its to early to tell.
 then-than	I would rather walk then drive.
 lose-loose	The screw is to lose.
 lose-loose	Let the dog lose in the park.
+marche:apostrophe	we dpnt know
+marche:apostrophe	cabt wait
+marche:apostrophe	didbt see
+marche:apostrophe	thsts fine
+marche:apostrophe	isbt it
+marche:space	seebyou
+marche:space	thankbyou
+marche:space	goodnmorning
+marche:space	howbare you
+marche:space	whatnis this
+marche:space	comenhere
+marche:space	rightnnow
+marche:two	jelli
+marche:two	agsun
+marche:two	wirls
+marche:two	nrvwr
 [changed-sentences]
