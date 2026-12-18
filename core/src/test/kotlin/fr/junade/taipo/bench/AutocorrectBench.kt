@@ -11,6 +11,8 @@ import fr.junade.taipo.dictionary.InflectionRules
 import fr.junade.taipo.dictionary.KeyProximity
 import fr.junade.taipo.dictionary.NgramModel
 import fr.junade.taipo.dictionary.TypedTouches
+import fr.junade.taipo.dictionary.search.SearchEngine
+import fr.junade.taipo.dictionary.search.SearchSettings
 import fr.junade.taipo.suggestion.WordText
 import java.io.File
 import java.util.Random
@@ -324,7 +326,29 @@ object AutocorrectBench {
         base.sentencesPath, base.casesPath, base.baselinePath + ".compare", base.accentPolicy,
     )
 
+    /** Le même profil avec la référence du moteur d'origine (`baseline-engine-legacy.txt` à côté de `baseline.txt`). */
+    fun withLegacyEngineBaseline(base: Profile): Profile = Profile(
+        base.language, base.proximity, base.inflections, base.candidateMinFrequency, base.confidence, base.context,
+        base.sentencesPath, base.casesPath, base.baselinePath.removeSuffix(".txt") + "-engine-legacy.txt", base.accentPolicy,
+    )
+
     private var profile: Profile = FRENCH
+
+    /** `-Dbench.dump=<fichier>` : chaque cas des mesures qui l'appellent (mesure, tapé, résultat, attendu), pour comparer deux réglages. */
+    private val dumpFile: java.io.PrintWriter? by lazy {
+        System.getProperty("bench.dump")?.let { java.io.PrintWriter(File(it).bufferedWriter(Charsets.UTF_8), true) }
+    }
+
+    private fun dump(measure: String, typed: String, result: String?, expected: String) {
+        dumpFile?.println("$measure\t$typed\t${result ?: "-"}\t$expected")
+    }
+
+    /**
+     * Moteur de recherche des candidats : le nouveau ([SearchEngine.TRIE]) par défaut depuis l'étape 4 du plan du 18/12/2026, comme
+     * l'application ; `baseline.txt` est sa référence, vérifiée par `AutocorrectBaselineTest`. `main --engine=legacy` mesure le moteur
+     * d'origine, avec sa propre référence (`baseline-engine-legacy.txt`, jamais vérifiée), le temps qu'il reste dans le code.
+     */
+    var engine: SearchEngine = SearchEngine.TRIE
 
     class Report(
         /** Mesures en pour cent (« typos.courants.ok » = 93,4), dans l'ordre d'affichage. */
@@ -397,6 +421,26 @@ object AutocorrectBench {
             confidence = profile.confidence, // la même décision que la langue de l'application (DictionaryLoader)
             accentPolicy = profile.accentPolicy,
             ngrams = loadNgrams(root),
+            search = tuned(SearchSettings.forLanguage(profile.language, engine, SPACE_SLIPS[profile.proximity]?.keys)),
+        )
+    }
+
+    /**
+     * Réglage du moteur TRIE pour l'étape 3 (comparer des valeurs sans recompiler) : propriétés système `trie.spaceSlip`,
+     * `trie.forgotten`, `trie.partShare`, `trie.minBonus` (« none » : aucune exigence), `trie.removedAccent`, `trie.elision`.
+     */
+    private fun tuned(base: SearchSettings): SearchSettings {
+        fun number(name: String) = System.getProperty("trie.$name")?.toDoubleOrNull()
+        return base.copy(
+            spaceSlipCost = number("spaceSlip") ?: base.spaceSlipCost,
+            forgottenSpaceCost = number("forgotten") ?: base.forgottenSpaceCost,
+            splitPartMinShare = number("partShare")?.toLong() ?: base.splitPartMinShare,
+            splitMinBonus = if (System.getProperty("trie.minBonus") == "none") null else number("minBonus") ?: base.splitMinBonus,
+            removedAccentCost = number("removedAccent") ?: base.removedAccentCost,
+            elisionCost = number("elision") ?: base.elisionCost,
+            unsupportedSplitsWhenAlone = System.getProperty("trie.alone")?.toBoolean() ?: base.unsupportedSplitsWhenAlone,
+            shortTwoEditsMaxCost = number("shortTwo")?.toInt() ?: base.shortTwoEditsMaxCost,
+            shortTwoEditsMinMargin = number("shortTwoMargin") ?: base.shortTwoEditsMinMargin,
         )
     }
 
@@ -511,6 +555,7 @@ object AutocorrectBench {
                     val t0 = System.nanoTime()
                     val result = dictionary.correctionFor(typo)
                     timings += (System.nanoTime() - t0) / 1_000
+                    dump("typos.$setName", typo, result, word)
                     if (!sameWord(result, word) && stripShows(dictionary, typo, word, null)) rescued++
                     when {
                         sameWord(result, word) -> {
@@ -676,6 +721,7 @@ object AutocorrectBench {
                     if (typo == word || dictionary.contains(typo) || Dictionary.damerauLevenshtein(typo, word) != edits) continue
                     total++
                     val result = dictionary.correctionFor(typo)
+                    dump("longues.$setName.$label", typo, result, word)
                     when {
                         sameWord(result, word) -> ok++
                         result == null || result == typo -> {}
@@ -741,6 +787,7 @@ object AutocorrectBench {
             if (typo == plain || dictionary.contains(typo)) continue
             total++
             val result = dictionary.correctionFor(typo)
+            dump("accentfaute", typo, result, word)
             if (sameWord(result, word)) {
                 ok++
             } else if (result != null && result != typo) {
@@ -797,6 +844,7 @@ object AutocorrectBench {
         for ((weighted, words) in samples) {
             val setName = if (weighted) "courants" else "varies"
             val replaced = words.mapNotNull { word -> dictionary.correctionFor(word)?.takeIf { it != word }?.let { word to it } }
+            if (dumpFile != null) for (word in words) dump("inconnus.$setName", word, dictionary.correctionFor(word), word)
             metrics["inconnus.$setName.faux"] = percent(replaced.size, words.size)
             details += "Mots justes retirés du dictionnaire puis remplacés ($setName), exemples :"
             replaced.take(10).forEach { (word, result) -> details += "  $word -> $result" }
@@ -1186,6 +1234,7 @@ object AutocorrectBench {
             counted++
             val plain = dictionary.correctionFor(text)
             val placed = dictionary.correctionFor(text, touches = TypedTouches(text, offsets, TOUCH_ROW_HEIGHT))
+            dump("frappe", text, placed, word)
             without[outcome(plain, word, text)]++
             with[outcome(placed, word, text)]++
             val gained = sameWord(placed, word)
@@ -1413,6 +1462,7 @@ object AutocorrectBench {
                 continue
             }
             val result = dictionary.correctionFor(next.typed, previousWord = next.previous)
+            dump("marche", next.typed, result, next.expected)
             val outcome = when {
                 result != null && result.lowercase() == next.expected -> 0
                 result == null || result == next.typed -> 1
@@ -1552,10 +1602,16 @@ object AutocorrectBench {
     }
 }
 
-/** `main [--lang=<code>] [--write-baseline]` : affiche le rapport du banc (fr par défaut ; en, es, de, it, pt, nl, pl, ro, cs, hu, sv, da, nb, fi). */
+/**
+ * `main [--lang=<code>] [--engine=legacy] [--write-baseline]` : affiche le rapport du banc (fr par défaut ; en, es, de, it, pt, nl, pl,
+ * ro, cs, hu, sv, da, nb, fi). `--engine=legacy` : moteur de recherche d'origine (avant l'étape 4 du plan du 18/12/2026), référence
+ * `baseline-engine-legacy.txt`.
+ */
 fun main(args: Array<String>) {
     val root = AutocorrectBench.findRoot(File(System.getProperty("user.dir")))
-    val profile = when {
+    val legacy = "--engine=legacy" in args
+    if (legacy) AutocorrectBench.engine = SearchEngine.LEGACY
+    val chosen = when {
         "--lang=en-legacy" in args -> AutocorrectBench.ENGLISH_LEGACY
         "--lang=en" in args -> AutocorrectBench.ENGLISH
         "--lang=es" in args -> AutocorrectBench.SPANISH
@@ -1569,6 +1625,7 @@ fun main(args: Array<String>) {
         else -> args.firstOrNull { it.startsWith("--lang=") }?.removePrefix("--lang=")?.let { AutocorrectBench.ADDED[it] }
             ?: AutocorrectBench.FRENCH
     }
+    val profile = if (legacy) AutocorrectBench.withLegacyEngineBaseline(chosen) else chosen
     val report = AutocorrectBench.run(root, profile)
     println(report.render())
     if ("--write-baseline" in args) {

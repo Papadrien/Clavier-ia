@@ -1,6 +1,12 @@
 package fr.junade.taipo.dictionary
 
+import fr.junade.taipo.dictionary.search.SearchEngine
+import fr.junade.taipo.dictionary.search.SearchSettings
+import fr.junade.taipo.dictionary.search.TouchModel
+import fr.junade.taipo.dictionary.search.TrieSearch
+import fr.junade.taipo.dictionary.search.WordTrie
 import kotlin.math.ln
+import kotlin.math.roundToInt
 
 /**
  * Dictionnaire local pour l'autocorrection/les suggestions (story 1.3).
@@ -17,6 +23,7 @@ import kotlin.math.ln
  * de l'app se fait ailleurs (voir DictionaryLoader), pour rester testable en
  * JVM simple.
  */
+@Suppress("LongParameterList")
 class Dictionary private constructor(
     /**
      * Liste lue (mot en minuscules -> fréquence). Seuls [candidateWords] et [candidateFrequencies] la lisent : tout le reste passe
@@ -32,6 +39,8 @@ class Dictionary private constructor(
     private val accentPolicy: AccentPolicy = AccentPolicy.FRENCH,
     /** Bigrammes livrés (point 1 de docs/autocorrection-roadmap.md) ; leur poids est [CorrectionConfidence.contextWeight]. */
     internal val ngrams: NgramModel = NgramModel.EMPTY,
+    /** Moteur de recherche des candidats et ses réglages (étape 2 du plan du 18/12/2026) ; par défaut, le moteur d'origine. */
+    internal val search: SearchSettings = SearchSettings.LEGACY,
 ) {
 
     // minuscule -> fréquence (nombre d'occurrences dans le corpus source), en table compacte ([CompactWordTable]) : environ
@@ -68,6 +77,22 @@ class Dictionary private constructor(
         val maxLength = rare.maxOfOrNull { it.length } ?: 0
         Array(maxLength + 1) { length -> rare.filter { it.length == length } }
     }
+
+    // Moteur TRIE (étape 2 du plan du 18/12/2026) : arbre des mots proposables et des prénoms rares, construit au premier besoin
+    // (jamais avec le moteur d'origine). Les lettres qui ont leur propre touche (å, ö, ñ) restent dans les chemins de l'arbre.
+    private val keepsLetter: (Char) -> Boolean = { proximity.hasOwnKey(it) }
+
+    private val trieSearch: TrieSearch by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val names = rareNamesByLength.flatMap { it }.filter { it !in frequencies }
+        val words = ArrayList<String>(candidateWords.size + names.size)
+        words.addAll(candidateWords)
+        words.addAll(names)
+        val counts = LongArray(words.size) { if (it < candidateWords.size) candidateFrequencies[it] else nameFrequency }
+        TrieSearch(WordTrie.build(words, counts, keepsLetter), keepsLetter, accentPolicy.missingAccentCost, search.removedAccentCost)
+    }
+
+    // Somme des fréquences des mots proposables : une suite de mots se compare à un mot seul en probabilités (voir [trieCandidates]).
+    private val totalFrequency: Long by lazy(LazyThreadSafetyMode.NONE) { candidateFrequencies.sum() }
 
     /**
      * Mots seuls (sans fréquence connue) : tous ont la même fréquence, donc aucun n'est
@@ -507,7 +532,7 @@ class Dictionary private constructor(
         // Position des appuis (04/12/2026) : seulement si elle a été relevée pour ce mot-là, lettre par lettre.
         val offsets = if (proximity.hasGeometry) touches?.offsetsFor(lower) else null
         val placedTouches = offsets?.let { touches }
-        var contest = searchCandidates(lower, allowedDistance, personal, activeHabits, previousWord, placedTouches)
+        var contest = candidatesFor(lower, maxDistance, allowedDistance, personal, activeHabits, previousWord, placedTouches)
         // Accent oublié sur un mot rare (« sedentaire » -> « sédentaire ») : seulement si aucun mot proposable n'est à une seule
         // faute ; il passe alors devant un mot proposable plus éloigné (« dentaire », à deux fautes). Avant toute recherche, il
         // prenait la place de fautes de frappe de mots courants (banc d'autocorrection).
@@ -515,7 +540,7 @@ class Dictionary private constructor(
         if (rare != null) return applyOriginalCasing(word, rare)
         // Mot long sans aucun candidat à distance 2 ou moins : trois erreurs d'édition sont tentées (phase 3), sous réserve
         // d'une marge forte (voir [CorrectionConfidence]). Pas si l'appelant a volontairement limité la distance.
-        if (contest.best == null && maxDistance >= 2 && confidence.allowsThreeEditsFor(lower.length)) {
+        if (needsThreeEditSearch(contest, lower, maxDistance)) {
             trace?.threeEditsSearched = true
             contest = searchCandidates(lower, confidence.longWordDistance, personal, activeHabits, previousWord, placedTouches)
         }
@@ -527,7 +552,7 @@ class Dictionary private constructor(
         val display = if (stored != null && stored != stored.lowercase()) stored else applyOriginalCasing(word, correction)
         // Point 4 : un mot court à deux erreurs de tout mot connu est souvent un mot juste inconnu (nom, argot) ; on ne le remplace
         // que si le mot précédent soutient la correction. Il reste proposé dans la bande.
-        if (contest.bestDistance == 2 && lower.length < confidence.twoEditsMinLengthWithoutContext && !contextSupports(previousWord, correction)) {
+        if (blocksShortTwoEdits(contest, lower) && !contextSupports(previousWord, correction)) {
             proposal?.word = display
             return null
         }
@@ -552,6 +577,31 @@ class Dictionary private constructor(
             }
         }
         return display
+    }
+
+    /** Candidats de [lower] avec le moteur choisi ([SearchSettings.engine]) : [trieCandidates] ou [searchCandidates]. */
+    @Suppress("LongParameterList")
+    private fun candidatesFor(
+        lower: String,
+        maxDistance: Int,
+        allowedDistance: Int,
+        personal: Map<String, String>,
+        activeHabits: HabitContext?,
+        previousWord: String?,
+        touches: TypedTouches?,
+    ): CandidateContest = if (search.engine == SearchEngine.TRIE) {
+        trieCandidates(lower, maxDistance, personal, activeHabits, previousWord, touches)
+    } else {
+        searchCandidates(lower, allowedDistance, personal, activeHabits, previousWord, touches)
+    }
+
+    /**
+     * Vrai s'il faut une seconde recherche à trois erreurs (mot long sans aucun candidat). Le moteur TRIE n'en a pas besoin : son
+     * budget se compte en coût, plusieurs fautes probables y passent déjà.
+     */
+    private fun needsThreeEditSearch(contest: CandidateContest, lower: String, maxDistance: Int): Boolean {
+        if (search.engine != SearchEngine.LEGACY || contest.best != null) return false
+        return maxDistance >= 2 && confidence.allowsThreeEditsFor(lower.length)
     }
 
     /**
@@ -667,6 +717,190 @@ class Dictionary private constructor(
             for (name in rareNames[length]) consider(name, nameFrequency)
         }
         return contest
+    }
+
+    /**
+     * Moteur TRIE (étape 2 du plan du 18/12/2026) : mêmes candidats que [searchCandidates] (mots proposables, mots personnels,
+     * prénoms), cherchés dans l'arbre ([TrieSearch]) avec un budget de coût au lieu d'une distance bornée, plus les lectures en
+     * plusieurs mots (espace oubliée ou ratée, élision oubliée). Même concours ([CandidateContest]) et même décision ensuite.
+     *
+     * Score : celui de [CandidateScore] (fréquence, habitudes, inversion, mot personnel), moins [CandidateScore.COST] fois le coût
+     * du chemin (qui contient déjà la position des appuis, voir [TouchModel] : pas de [KeyProximity.touchPenalty] en plus), plus le
+     * contexte. « Distance » du concours : nombre de fautes du chemin (accents et apostrophes exclus). [maxDistance] < 2 (appelant
+     * qui limite la recherche) borne ce nombre ; sinon deux, ou trois sur un mot long (voir [CorrectionConfidence.allowsThreeEditsFor]) ; un mot à
+     * trois fautes ne compte que si aucun mot n'est à deux fautes ou moins.
+     */
+    /**
+     * Point 4 : mot court à deux erreurs, bloqué sans contexte. Moteur TRIE (étape 3) : pas quand les deux fautes sont probables et la
+     * marge nette ([SearchSettings.shortTwoEditsMaxCost], [SearchSettings.shortTwoEditsMinMargin]).
+     */
+    private fun blocksShortTwoEdits(contest: CandidateContest, lower: String): Boolean {
+        if (contest.bestDistance != 2 || lower.length >= confidence.twoEditsMinLengthWithoutContext) return false
+        if (search.engine != SearchEngine.TRIE) return true
+        val maxCost = search.shortTwoEditsMaxCost ?: return true
+        return contest.bestCost > maxCost || contest.margin() < search.shortTwoEditsMinMargin
+    }
+
+    @Suppress("LongParameterList")
+    private fun trieCandidates(
+        lower: String,
+        maxDistance: Int,
+        personal: Map<String, String>,
+        activeHabits: HabitContext?,
+        previousWord: String?,
+        touches: TypedTouches?,
+    ): CandidateContest {
+        val penalty = confidence.distancePenalty?.let { if (proximity === KeyProximity.NONE) it + NO_PROXIMITY_EDIT_PENALTY else it }
+        val contest = CandidateContest(penalty)
+        val context = previousWord?.takeIf { confidence.contextWeight > 0.0 && ngrams.contextCount(it) > 0 }
+        val engine = trieSearch
+        val typedBare = WordTrie.typedForm(lower, keepsLetter)
+        // Positions des appuis alignées sur le mot tapé : seulement si la forme tapée garde toutes ses lettres.
+        val offsets = touches?.offsetsFor(lower)?.takeIf { typedBare.length == lower.length }
+        val model = TouchModel(proximity, typedBare, offsets, touches?.rowHeight ?: 0f)
+        // Trois fautes seulement là où la décision les accepte ([CorrectionConfidence.allowsThreeEditsFor] : 8 lettres en français,
+        // jamais en allemand), comme le moteur historique : ailleurs, elles changeaient des mots justes inconnus (banc, étape 3).
+        val threeEdits = maxDistance >= 2 && confidence.allowsThreeEditsFor(typedBare.length)
+        val budget = TrieSearch.budgetFor(typedBare.length, threeEdits)
+        val maxEdits = trieMaxEdits(maxDistance, threeEdits)
+        // Mots à trois fautes : un concours à part, retenu seulement si aucun mot n'est à deux fautes ou moins (ordre du moteur
+        // historique, qui ne les cherche qu'à défaut) ; sinon un mot fréquent à trois fautes passait devant le bon (« trrouvegt »).
+        val far = CandidateContest(penalty)
+
+        fun offer(candidate: String, frequency: Long, cost: Double, edits: Int, isPersonal: Boolean) {
+            if (candidate in dominatedByAccented) return
+            val isSwap = edits == 1 && isAdjacentSwap(typedBare, WordTrie.bareForm(candidate, keepsLetter))
+            val habit = if (activeHabits != null && edits <= contest.bestDistance) activeHabits.score(lower, candidate) else HabitScore.NONE
+            var score = CandidateScore.of(frequency, 0, isSwap, isPersonal, habit) - CandidateScore.COST * cost
+            if (context != null) score += confidence.contextWeight * ngrams.bonus(context, candidate)
+            (if (edits >= THREE_EDITS) far else contest).offer(candidate, edits, score, cost.roundToInt(), isSwap)
+        }
+
+        val pruner = if (activeHabits != null) null else triePruner(context != null, contest, far)
+        engine.search(model, lower, budget, maxEdits, pruner) { word, frequency, cost, edits -> offer(word, frequency, cost, edits, false) }
+        // Mots personnels absents des listes : un petit arbre à eux, le temps de l'appel.
+        val ownWords = personal.keys.filter { it !in frequencies }
+        if (ownWords.isNotEmpty()) {
+            ownWordsSearch(ownWords).search(model, lower, budget, maxEdits) { word, frequency, cost, edits ->
+                offer(word, frequency, cost, edits, true)
+            }
+        }
+        // Coupures : pas quand un mot seul est déjà à une faute probable (une coupure compte au moins une faute, et le parcours des
+        // parties coûte autant que la recherche elle-même).
+        val result = if (contest.best == null && far.best != null) far else contest
+        if (maxDistance >= 2 && !hasCheapSingle(result)) offerSplits(engine, model, lower, TrieSearch.budgetFor(typedBare.length), context, result)
+        return result
+    }
+
+    /** Fautes permises au moteur TRIE : [maxDistance] s'il borne la recherche, sinon deux, ou trois sur un mot long ([threeEdits]). */
+    private fun trieMaxEdits(maxDistance: Int, threeEdits: Boolean): Int = when {
+        maxDistance < 2 -> maxDistance
+        threeEdits -> THREE_EDITS
+        else -> 2
+    }
+
+    /** Vrai si le meilleur mot seul de [contest] est à une faute probable au plus. */
+    private fun hasCheapSingle(contest: CandidateContest): Boolean =
+        contest.best != null && contest.bestDistance <= 1 && contest.bestCost <= PLAUSIBLE_SLIP_COST
+
+    /**
+     * Coupe des branches (plan : fréquence maximale du sous-arbre) : un mot qui ne peut entrer parmi les deux premiers du concours
+     * ([contest], ou [far] pour trois fautes tant que [contest] est vide) ne change rien à la décision. Pas avec des habitudes, dont
+     * les poids ne sont pas bornés de la même façon (l'appelant n'en demande pas).
+     */
+    private fun triePruner(hasContext: Boolean, contest: CandidateContest, far: CandidateContest): TrieSearch.Pruner {
+        val contextBound = if (hasContext) confidence.contextWeight * NgramModel.MAX_BONUS else 0.0
+        return TrieSearch.Pruner { maxFrequency, minCost, minEdits ->
+            val bound = CandidateScore.FREQUENCY * ln(1.0 + maxFrequency) - CandidateScore.COST * minCost + CandidateScore.SWAP + contextBound
+            if (minEdits >= THREE_EDITS) contest.best == null && far.couldPlace(minEdits, bound) else contest.couldPlace(minEdits, bound)
+        }
+    }
+
+    /** Petit arbre des mots personnels [ownWords] absents des listes, le temps d'un appel. */
+    private fun ownWordsSearch(ownWords: List<String>): TrieSearch = TrieSearch(
+        WordTrie.build(ownWords, LongArray(ownWords.size) { personalFrequency }, keepsLetter),
+        keepsLetter,
+        accentPolicy.missingAccentCost,
+        search.removedAccentCost,
+    )
+
+    /**
+     * Lectures de [lower] en plusieurs mots (voir [TrieSearch.splits]), mises au même concours que les mots seuls. Score : somme des
+     * ln(1 + fréquence) des mots, moins ln(total) par mot ajouté (probabilité de la suite contre celle d'un mot), moins le coût, plus
+     * le contexte (mot précédent -> premier mot, puis chaque mot -> le suivant). Une élision (« l' ») ne compte pas comme un mot.
+     */
+    @Suppress("LongParameterList")
+    private fun offerSplits(
+        engine: TrieSearch,
+        model: TouchModel,
+        lower: String,
+        budget: Double,
+        context: String?,
+        contest: CandidateContest,
+    ) {
+        val commonFrequency = commonWordFrequency
+        val splits = engine.splits(
+            model,
+            lower,
+            search,
+            proximity,
+            budget,
+            totalFrequency,
+            isCommon = { (frequencies[it] ?: 0L) >= commonFrequency },
+            isExcluded = { it in dominatedByAccented },
+        )
+        if (splits.isEmpty()) return
+        val logTotal = ln(1.0 + totalFrequency)
+        val weight = confidence.contextWeight
+        // Sans mot seul au concours, une coupure que les bigrammes ne soutiennent pas reste permise (mots courants quand même).
+        val alone = contest.best == null && search.unsupportedSplitsWhenAlone
+        for (split in splits.filter { isPlausibleSplit(it, alone) }) {
+            // Une élision (« l' ») ne compte pas comme un mot : elle forme un seul mot avec le suivant (« l'école »).
+            val counted = if (split.elided) split.parts.drop(1) else split.parts
+            val words = counted.map { it.word }.toMutableList()
+            if (split.elided) words[0] = split.parts[0].word + split.joiners[0] + words[0]
+            var score = counted.sumOf { CandidateScore.FREQUENCY * ln(1.0 + it.frequency) } - (counted.size - 1) * logTotal -
+                CandidateScore.COST * split.cost
+            if (weight > 0.0) {
+                if (context != null) score += weight * ngrams.bonus(context, words.first())
+                for (i in 1 until words.size) score += weight * ngrams.bonus(words[i - 1], words[i])
+            }
+            contest.offer(split.text, split.edits, score, split.cost.roundToInt(), false)
+        }
+    }
+
+    /**
+     * Étape 3 : garde-fous d'une coupure. Élision : mêmes règles que [elisionRestoration] (langue qui élide, assez de lettres après une
+     * lettre élidée, « c' » devant e seulement, mot assez fréquent). Mots : chaque mot de deux lettres ou plus assez courant
+     * ([SearchSettings.splitPartMinShare]) et, quand la langue a des bigrammes, chaque mot de gauche connu d'eux et une suite attendue
+     * ([SearchSettings.splitMinBonus]). [alone] : aucun mot seul au concours ([SearchSettings.unsupportedSplitsWhenAlone]) ; une coupure
+     * en mots tapés sans faute passe alors sans bigramme.
+     */
+    private fun isPlausibleSplit(split: TrieSearch.Split, alone: Boolean): Boolean {
+        val words = if (split.elided) split.parts.drop(1) else split.parts
+        if (split.elided && !isPlausibleElision(split.parts[0].word, words[0])) return false
+        // Mots courts (« au », « si », « ce ») : courants ; mots plus longs : pas trop rares.
+        val minFrequency = (personalFrequency - 1L) / search.splitPartMinShare
+        if (words.any { it.frequency < if (it.word.length <= SHORT_SPLIT_PART) commonWordFrequency else minFrequency }) return false
+        val minBonus = search.splitMinBonus ?: return true
+        if (confidence.contextWeight <= 0.0 || ngrams === NgramModel.EMPTY) return true
+        val texts = words.map { it.word }.toMutableList()
+        if (split.elided) texts[0] = split.parts[0].word + "'" + texts[0]
+        // Sans mot seul au concours, une suite que les bigrammes ne soutiennent pas : seulement des mots tapés sans faute.
+        if (alone && words.all { it.edits == 0 }) return true
+        // Bigrammes connus : chaque mot de gauche doit être connu du modèle, et la suite attendue.
+        return (1 until texts.size).all { i ->
+            ngrams.contextCount(texts[i - 1]) > 0 && ngrams.bonus(texts[i - 1], texts[i]) >= minBonus
+        }
+    }
+
+    /** Vrai si « [elision]' [word] » suit les règles de [elisionRestoration]. */
+    private fun isPlausibleElision(elision: String, hit: TrieSearch.Hit): Boolean {
+        val word = hit.word
+        if (!confidence.restoresElisions || word.length < 2) return false
+        if (elision.length == 1 && word.length < confidence.singleLetterElisionMinRest) return false
+        if (confidence.cElisionOnlyBeforeE && elision == "c" && word.first() !in "eéèêë") return false
+        return hit.frequency >= ELIDED_WORD_MIN_FREQUENCY
     }
 
     // Suggestions de la bande : voir DictionarySuggestions (audit 2.1, étape 10). Sans état : une instance paresseuse suffit.
@@ -1197,6 +1431,9 @@ class Dictionary private constructor(
 
         private const val DIGIT_SLIP_MIN_LENGTH = 4
 
+        /** Partie de coupure courte (« au », « si », « des ») : elle doit être un mot courant ([commonWordFrequency]). */
+        private const val SHORT_SPLIT_PART = 3
+
         /** Élisions françaises (partie avant l'apostrophe, minuscules) : « l'ami », « qu'il », « jusqu'à ». */
         private val ELISIONS = setOf(
             "l", "d", "j", "t", "m", "s", "n", "c", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu", "quelqu", "presqu",
@@ -1263,6 +1500,7 @@ class Dictionary private constructor(
 
         /** Coût maximal de [KeyProximity.editCost] d'une faute « plausible » (touche voisine, lettre oubliée ou effleurée, inversion). */
         internal const val PLAUSIBLE_SLIP_COST = 2
+        private const val THREE_EDITS = 3
 
         /** Coût d'un accent oublié ou mal mis dans une faute à plusieurs erreurs : moitié d'une touche voisine (voir [accentAwareCost]). */
         private const val ACCENT_SLIP_COST = 1
@@ -1290,7 +1528,9 @@ class Dictionary private constructor(
          * [properNames] : prénoms et noms propres courants avec leur majuscule (voir [properNameForm]).
          * [confidence] : décision de déclenchement (phase 3, voir [CorrectionConfidence]) ; par défaut, le comportement
          * d'avant la phase 3 (seule une égalité stricte bloque la correction).
+         * [search] : moteur de recherche des candidats (étape 2 du plan du 18/12/2026, voir [SearchSettings]).
          */
+        @Suppress("LongParameterList")
         fun withFrequencies(
             entries: Map<String, Long>,
             inflections: InflectionRules = InflectionRules.NONE,
@@ -1301,6 +1541,7 @@ class Dictionary private constructor(
             confidence: CorrectionConfidence = CorrectionConfidence.NONE,
             accentPolicy: AccentPolicy = AccentPolicy.FRENCH,
             ngrams: NgramModel = NgramModel.EMPTY,
+            search: SearchSettings = SearchSettings.LEGACY,
         ): Dictionary {
             // Liste déjà en minuscules (cas des listes de l'application) : pas de copie, ce qui évite de
             // doubler la mémoire avec une liste complète de plusieurs centaines de milliers de mots.
@@ -1308,7 +1549,9 @@ class Dictionary private constructor(
                     it == it.lowercase()
                 }
             ) {
-                return Dictionary(entries, inflections, candidateMinFrequency, proximity, letterPrefilter, properNames, confidence, accentPolicy, ngrams)
+                return Dictionary(
+                    entries, inflections, candidateMinFrequency, proximity, letterPrefilter, properNames, confidence, accentPolicy, ngrams, search,
+                )
             }
             val merged = HashMap<String, Long>(entries.size)
             entries.forEach { (word, count) ->
@@ -1316,7 +1559,9 @@ class Dictionary private constructor(
                 val previous = merged[key]
                 if (previous == null || count > previous) merged[key] = count
             }
-            return Dictionary(merged, inflections, candidateMinFrequency, proximity, letterPrefilter, properNames, confidence, accentPolicy, ngrams)
+            return Dictionary(
+                merged, inflections, candidateMinFrequency, proximity, letterPrefilter, properNames, confidence, accentPolicy, ngrams, search,
+            )
         }
 
         // Relais vers EditDistance et WordForms (audit 2.1, étape 6) : l'API de Dictionary reste celle d'avant.

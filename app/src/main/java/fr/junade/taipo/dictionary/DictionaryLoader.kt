@@ -5,6 +5,8 @@ import fr.junade.taipo.AppLog
 import fr.junade.taipo.KeyboardLanguage
 import fr.junade.taipo.KeyboardPreferences
 import fr.junade.taipo.Sections
+import fr.junade.taipo.dictionary.search.SearchEngine
+import fr.junade.taipo.dictionary.search.SearchSettings
 import fr.junade.taipo.traced
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -119,6 +121,7 @@ object DictionaryLoader {
                 proximityOf(context, language),
                 confidence = confidenceOf(language),
                 accentPolicy = accentPolicyOf(language),
+                search = searchOf(context, language),
             )
         } catch (e: java.io.IOException) {
             AppLog.w(TAG, "liste de démarrage $language illisible", e)
@@ -134,6 +137,15 @@ object DictionaryLoader {
      */
     fun evict(language: KeyboardLanguage) {
         cache.remove(language)
+    }
+
+    /**
+     * Oublie tous les dictionnaires chargés (listes complètes et de démarrage) : relus au prochain préchargement. Appelé quand le
+     * moteur de recherche change (build debug, [KeyboardPreferences.isTrieSearchEnabled]).
+     */
+    fun evictAll() {
+        cache.clear()
+        starters.clear()
     }
 
     /** Charge (si besoin) et renvoie le dictionnaire : bloquant, à appeler hors du thread principal. */
@@ -205,6 +217,15 @@ object DictionaryLoader {
         return Dictionary.withFrequencies(emptyMap(), inflectionsFor(language), 0L, proximityOf(context, language))
     }
 
+    /**
+     * Moteur de recherche des corrections de [language] (étape 4 du plan du 18/12/2026) : le nouveau ([SearchEngine.TRIE]), sauf si
+     * le build debug a choisi l'ancien ([KeyboardPreferences.isTrieSearchEnabled]). Lettres voisines de l'espace lues dans la géométrie.
+     */
+    private fun searchOf(context: Context, language: KeyboardLanguage): SearchSettings {
+        val engine = if (KeyboardPreferences(context).isTrieSearchEnabled) SearchEngine.TRIE else SearchEngine.LEGACY
+        return SearchSettings.forLanguage(language, engine)
+    }
+
     /** Proximité des touches de la disposition choisie pour [language] dans les paramètres. */
     private fun proximityOf(context: Context, language: KeyboardLanguage): KeyProximity =
         KeyProximityFactory.forLanguage(language, KeyboardPreferences(context).letterArrangementOf(language))
@@ -241,6 +262,7 @@ object DictionaryLoader {
                 confidence = confidenceOf(language),
                 accentPolicy = accentPolicyOf(language),
                 ngrams = ngrams,
+                search = searchOf(context, language),
             )
         }
     }

@@ -456,6 +456,17 @@ class KeyboardPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_TOUCH_POSITION, value).apply()
         }
 
+    /**
+     * Moteur de recherche des corrections (étape 4 du plan du 18/12/2026, docs/plan-autocorrection-frappe-en-marchant.md) : le nouveau
+     * moteur ([fr.junade.taipo.dictionary.search.SearchEngine.TRIE]) par défaut. Le build debug permet de revenir à l'ancien
+     * (Paramètres du clavier > Saisie intelligente) pour comparer à l'usage, pendant une version ; en release, toujours le nouveau.
+     */
+    var isTrieSearchEnabled: Boolean
+        get() = !BuildConfig.DEBUG || prefs.getBoolean(KEY_TRIE_SEARCH, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_TRIE_SEARCH, value).apply()
+        }
+
     var isSwipeTypingEnabled: Boolean
         get() = prefs.getBoolean(KEY_SWIPE_TYPING, false)
         set(value) {
@@ -488,6 +499,7 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_TRANSLATION_SOURCE = "translation_source"
         private const val KEY_NUMBER_ROW = "number_row_enabled"
         private const val KEY_TOUCH_POSITION = "touch_position_enabled"
+        private const val KEY_TRIE_SEARCH = "trie_search_enabled"
         const val DEFAULT_NUMBER_ROW = false
         private const val KEY_NUMBER_ROW_PASSWORD_ONLY = "number_row_password_only"
         const val DEFAULT_NUMBER_ROW_PASSWORD_ONLY = false

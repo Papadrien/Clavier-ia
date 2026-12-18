@@ -155,6 +155,8 @@
     <string name="keyboard_settings_swipe_typing_description">Dra fingeren fra bokstav til bokstav uten å løfte den: ordet skrives når du løfter den. Trykk på et forslag for å bytte; ⌫ rett etterpå sletter hele ordet.</string>
     <string name="keyboard_settings_touch_position_switch">Posisjon i tasten (debug)</string>
     <string name="keyboard_settings_touch_position_description">På: autokorrektur tar hensyn til hvor fingeren treffer hver tast. Av: autokorrektur som før, for å sammenligne. Alltid på i den publiserte versjonen.</string>
+    <string name="keyboard_settings_trie_search_switch">Ny rettemotor (debug)</string>
+    <string name="keyboard_settings_trie_search_description">På: rettelser fra den nye motoren (to feil i korte ord, bommet mellomrom). Av: tidligere motor, for å sammenligne. Alltid på i den publiserte versjonen.</string>
     <string name="keyboard_settings_habits_switch">Lær av vanene mine</string>
     <string name="keyboard_settings_habits_description">Tastaturet husker rettingene du angrer, og e-postadressene dine, kryptert og bare på denne enheten.</string>
     <string name="keyboard_settings_habits_clear">Tøm rettevanene mine</string>
