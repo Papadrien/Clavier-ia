@@ -61,6 +61,12 @@ debug) ; avec `--write-baseline`, sa référence va dans `baseline-engine-legacy
 `AutocorrectBaselineTest` ne vérifie pas. Environ 1 min 30 par langue. Avant l'étape 4, c'était l'inverse : moteur d'origine par
 défaut et `--engine=trie` pour le nouveau (référence `baseline-trie.txt`, devenue `baseline.txt`).
 
+`--latency` ne mesure que les temps du moteur sur cette machine (étape 6 de la frappe en marchant, 20/12/2026) : construction et
+mémoire de l'arbre, puis p50, p95, p99 et max de la correction (une faute, deux fautes, mots collés) et de la bande (début de mot, mot
+faux), sur des tirages fixes de mots fréquents (`LatencyBench`). Environ une minute par langue ; se combine avec `--lang` et
+`--engine=legacy`. Ces chiffres comparent deux versions du moteur ; les seuils du plan se vérifient sur téléphone (voir la section
+« étape 6 » plus bas).
+
 Dans Gradle : `AutocorrectBaselineTest` (module `core`) relance le banc et échoue si l'une des mesures se dégrade par
 rapport à la référence (tolérance 0,05 point), si un cas de contexte qui passait échoue, ou si une phrase juste est
 changée. Une amélioration ne le fait pas échouer. Il est ignoré si `dictionaries/fr.txt` ou la référence sont
@@ -1151,3 +1157,71 @@ sur `inconnus.*.faux` garde l'ancien moteur ; décision prise de basculer **les 
   nombre de mots. Une coupure n'est donc ni apprise ni marquée refusée après deux annulations ; à surveiller à l'étape 5.
 - **Reste du plan** : supprimer l'ancien moteur et le code devenu inutile (`indicesByLength`, masques de lettres, `touchPenalty` s'il
   ne sert plus) dans la version suivante, une fois l'étape 5 (essai sur téléphone) passée.
+
+## Frappe en marchant, étape 6 : performances (20/12/2026)
+
+Seuils du plan (docs/plan-autocorrection-frappe-en-marchant.md) sur un téléphone d'entrée de gamme : p95 de la correction ≤ 5 ms, p95
+de la bande ≤ 8 ms, arbre ≤ 15 Mo par langue, construction ≤ 300 ms hors du thread principal.
+
+**Constat de départ, sur PC** : le moteur TRIE de l'étape 4 dépassait déjà les seuils sur un ordinateur, alors qu'un téléphone d'entrée
+de gamme est plusieurs fois plus lent (fr, p95 : mots collés 21,9 ms, deux fautes 5,6 ms, bande sur mot faux 5,4 ms). Et l'arbre se
+construisait à la première correction, donc sur le thread principal, à l'espace.
+
+**Optimisations, en Kotlin** (aucune ne change un résultat, voir « Vérification ») :
+
+- **Construction au chargement** : `Dictionary.warmSearchIndex()` construit l'arbre dans `DictionaryLoader` (étape « arbre de
+  recherche » des temps de chargement), hors du thread principal ; la première correction ne le construit plus.
+- **Bande de calcul** : une ligne de la table ne calcule que les cases à `maxEdits` fautes au plus de la diagonale (les autres dépassent
+  forcément le nombre de fautes permis) ; table à plat (un tableau par grandeur), pas à pas sans champ intermédiaire.
+- **Coûts de remplacement** : tableau par code de lettre au lieu d'une table à clés `Char` (plus de mise en boîte à chaque ligne).
+- **Branches trop courtes** : chaque nœud garde la longueur restante de son plus long mot (`WordTrie.maxRemaining`) ; le parcours
+  n'entre pas dans une branche dont aucun mot n'atteint la longueur tapée moins les fautes permises.
+- **Coupe par la fréquence** : `ln(1 + fréquence maximale)` calculé une fois par nœud ; un enfant que la ligne de son parent suffit à
+  écarter n'est pas calculé.
+- **Trois fautes en second** : sur un mot long, un premier parcours ne suit que les branches qui peuvent donner deux fautes au plus ; le
+  parcours à trois fautes n'a lieu que s'il ne trouve rien (les mots à trois fautes ne servaient qu'à défaut, ordre inchangé).
+- **Mots collés** : les parties qui commencent au même endroit se cherchent en un seul parcours (`TrieSearch.searchPrefixes`), au lieu
+  d'un parcours par longueur ; une partie de tête n'est cherchée que si une suite peut la suivre dans le budget.
+- **Bande, complétion tolérante** (`fuzzyCompletions`, les deux moteurs) : un mot n'est examiné que si ses deux premières lettres le
+  permettent (avec une seule faute, l'une d'elles correspond), lues dans un tableau compact sans toucher aux chaînes.
+
+**Vérification** : les 15 références `baseline.txt` et les références `baseline-engine-legacy.txt` fr et en, réécrites avec
+`--write-baseline`, sont identiques à l'octet ; le texte des corrections et des bandes de 1 100 mots fautifs ou collés et de tous leurs
+débuts (fr) est identique à celui de l'étape 5. Test unitaire : `searchPrefixes` rend les mêmes mots, coûts et fautes que des recherches
+séparées, avec et sans position des appuis.
+
+**Temps sur PC** (`--latency`, en ms, 4 cœurs ; « avant » : même outil sur le code de l'étape 5) :
+
+| Langue | Correction, une faute p95 | Deux fautes p95 | Mots collés p95 | Bande, début de mot p95 | Bande, mot faux p95 |
+|---|---|---|---|---|---|
+| fr | 3,84 → 1,20 | 5,55 → 1,10 | 21,87 → 3,36 | 1,47 → 0,80 | 5,38 → 1,67 |
+| en | 2,94 → 0,95 | 4,76 → 1,19 | 20,67 → 3,35 | 1,01 → 0,91 | 4,61 → 1,45 |
+| de | 1,19 → 0,51 | 1,18 → 0,61 | 2,90 → 0,55 | 0,60 → 0,56 | 2,34 → 1,28 |
+| es | 2,56 → 0,82 | 4,69 → 0,87 | 18,22 → 2,02 | 1,14 → 0,74 | 4,61 → 1,66 |
+| pl | 3,41 → 1,07 | 4,17 → 0,91 | 16,96 → 2,33 | 0,84 → 0,44 | 5,04 → 1,51 |
+
+Médianes (p50) en français : une faute 0,88 → 0,53, deux fautes 1,35 → 0,65, mots collés 11,9 → 2,2, bande sur mot faux 1,8 → 0,9.
+
+**Arbre** (listes du dépôt, PC) : 3,4 à 5,3 Mo par langue (fr 5,3 ; en 4,0 ; de 5,1), bien sous les 15 Mo ; construction 40 à 80 ms par
+langue, 150 ms pour le français au premier chargement (avant compilation à la volée), 65 à 95 ms ensuite.
+
+**Pistes écartées** (mesurées) :
+
+- Borne « longueur des mots du sous-arbre » sur le coût d'une ligne : 11 % de lignes en moins, mais une inversion de deux lettres saute
+  une ligne de la table, et la borne coupait alors des chemins que l'ancien code gardait (17 mesures changées de ± 0,1 à 0,3 point en
+  suédois). Retirée : le moteur ne doit pas changer de résultat à cette étape.
+- Premier parcours à petit budget pour remplir le concours avant le parcours complet : - 12 % de lignes sur une faute, plus sur deux
+  fautes. Pas retenu.
+- Sauter la recherche des coupures quand aucune ne peut entrer parmi les deux premiers : la borne est trop lâche (le coût d'un mot seul
+  pèse plus que sa fréquence), elle ne coupait presque rien.
+
+**Reste à faire : mesurer sur téléphone**. Les seuils valent pour un téléphone d'entrée de gamme : sur PC, tout est sous 3,4 ms au p95
+(mots collés, le cas le plus lourd) et sous 1,7 ms ailleurs, soit une marge d'un facteur 1,5 à 4 selon le cas. Deux moyens :
+
+- écran **Diagnostic mémoire** (build debug, accueil > Debug) : pour chaque langue, durée de l'étape « arbre de recherche » du
+  chargement, mémoire de l'arbre, puis médiane, p95, p99 et max de la correction (une faute, deux fautes, mots collés) et de la bande
+  (début de mot, mot faux) ; bouton pour copier le résultat ;
+- `AutocorrectionLatencyTest` (avec un ordinateur relié au téléphone) : ajoute les mots collés et la bande de suggestions à ses corpus.
+
+Si un seuil n'est pas tenu sur le téléphone : d'abord le cache de l'arbre sur disque (construction) ou une nouvelle passe en Kotlin
+(temps), puis seulement la note de décision `docs/decision-moteur-cpp.md` avant tout C++ (plan, étape 6).

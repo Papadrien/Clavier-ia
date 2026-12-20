@@ -1,6 +1,7 @@
 package fr.junade.taipo.dictionary.search
 
 import fr.junade.taipo.dictionary.WordForms
+import kotlin.math.ln
 
 /**
  * Arbre de lettres compact des mots proposables (étape 2 du plan du 18/12/2026), parcouru par [TrieSearch].
@@ -25,11 +26,47 @@ class WordTrie private constructor(
     internal val entryNext: IntArray,
 ) {
 
+    /**
+     * Lettres de plus que le nœud du plus long mot de son sous-arbre (0 si aucun ne continue), au plus [UNBOUNDED_REMAINING] : le
+     * parcours n'entre pas dans un sous-arbre dont tous les mots sont trop courts pour le mot tapé.
+     */
+    internal val maxRemaining = ByteArray(label.size)
+
+    init {
+        // Un enfant est créé après son parent : en remontant de la fin, chaque nœud voit ses enfants déjà calculés.
+        for (node in label.size - 1 downTo 0) {
+            var longest = 0
+            var child = firstChild[node]
+            while (child >= 0) {
+                longest = maxOf(longest, minOf(maxRemaining[child] + 1, UNBOUNDED_REMAINING))
+                child = nextSibling[child]
+            }
+            maxRemaining[node] = longest.toByte()
+        }
+    }
+
+    /** `ln(1 + [maxFrequency])` de chaque nœud, calculé une fois : la coupe des branches ([TrieSearch.Pruner]) le lit à chaque nœud. */
+    internal val maxLogFrequency: DoubleArray = DoubleArray(maxFrequency.size) { ln(1.0 + maxFrequency[it]) }
+
     /** Nombre de nœuds, racine comprise. */
     val nodeCount: Int get() = label.size
 
     /** Nombre de mots rangés. */
     val wordCount: Int get() = entryWord.size
+
+    /**
+     * Mémoire approchée des tableaux de l'arbre, en octets (étape 6 du plan : mesure sur téléphone). Les mots eux-mêmes n'y sont pas :
+     * ce sont les chaînes déjà gardées par le dictionnaire, seule leur référence (4 octets, références compressées) compte ici.
+     */
+    val approximateBytes: Long
+        get() {
+            val nodes = label.size.toLong()
+            val entries = entryWord.size.toLong()
+            // Lettre, premier enfant, frère, premier mot, fréquence maximale et son logarithme, plus long reste.
+            val perNode = Char.SIZE_BYTES + Int.SIZE_BYTES * 3 + Long.SIZE_BYTES + Double.SIZE_BYTES + Byte.SIZE_BYTES
+            val perEntry = REFERENCE_BYTES + Long.SIZE_BYTES + Int.SIZE_BYTES // mot, fréquence, suivant
+            return nodes * perNode + entries * perEntry + ARRAY_HEADER_BYTES * ARRAY_COUNT
+        }
 
     /** Le nœud atteint en suivant [bare] depuis la racine, ou -1. */
     internal fun find(bare: String): Int {
@@ -69,6 +106,12 @@ class WordTrie private constructor(
     }
 
     companion object {
+        private const val REFERENCE_BYTES = 4
+        private const val ARRAY_HEADER_BYTES = 16
+        private const val ARRAY_COUNT = 10
+
+        /** Valeur de [maxRemaining] qui veut dire « autant ou plus » : aucune coupe d'après la longueur. */
+        internal const val UNBOUNDED_REMAINING = Byte.MAX_VALUE.toInt()
         internal const val ROOT = 0
 
         /**

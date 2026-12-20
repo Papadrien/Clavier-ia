@@ -3,6 +3,7 @@ package fr.junade.taipo.dictionary.search
 import fr.junade.taipo.KeyboardLanguage
 import fr.junade.taipo.dictionary.Autocorrection
 import fr.junade.taipo.dictionary.Dictionary
+import fr.junade.taipo.dictionary.TypedTouches
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -125,5 +126,40 @@ class TrieSearchTest {
             found[word] = cost to edits
         }
         assertEquals(1.0 to 0, found["école"])
+    }
+
+    @Test
+    fun `un parcours pour tous les debuts donne les memes mots que des recherches separees`() {
+        // Étape 6 : les parties d'une coupure se cherchent en un parcours par point de départ ([TrieSearch.searchPrefixes]).
+        val plain: (Char) -> Boolean = { false }
+        val list = words.keys.toList() + listOf("bonjo", "jesu", "suisse", "touts", "toute", "ai", "es", "en")
+        val search = TrieSearch(WordTrie.build(list, LongArray(list.size) { 1_000L + it }, plain), plain, 1.0)
+        val offsets = listOf(TypedTouches.Offset(0.3f, 0.4f), null, TypedTouches.Offset(-0.4f, -0.2f))
+        for (typed in listOf("jesuisla", "bonjourtoi", "jesuisnla", "toutestbien", "jai", "lecole", "mercu")) {
+            for (touches in listOf(null, List(typed.length) { offsets[it % offsets.size] })) {
+                val model = TouchModel(SearchTestLayouts.AZERTY, typed, touches, 1.3f)
+                assertSamePrefixes(search, model, exactOnly = false)
+                assertSamePrefixes(search, model, exactOnly = true)
+            }
+        }
+    }
+
+    /** Budgets et fautes de [TrieSearch.splits] (parties sans faute si [exactOnly], comme en allemand). */
+    private fun assertSamePrefixes(search: TrieSearch, model: TouchModel, exactOnly: Boolean) {
+        val typed = model.typed
+        val budgets = DoubleArray(typed.length + 1) { if (it <= 3) 0.0 else 2.5 }
+        val edits = IntArray(typed.length + 1) { if (exactOnly || it <= 3) 0 else 1 }
+        val joint = HashMap<Int, MutableList<String>>()
+        search.searchPrefixes(model, { typed.substring(0, it) }, budgets, edits) { length, word, _, cost, faults ->
+            joint.getOrPut(length) { ArrayList() } += "$word $cost $faults"
+        }
+        for (length in 1..typed.length) {
+            val alone = ArrayList<String>()
+            val slice = model.slice(0, length)
+            search.search(slice, typed.substring(0, length), budgets[length], edits[length]) { word, _, cost, faults ->
+                alone += "$word $cost $faults"
+            }
+            assertEquals(alone, joint[length].orEmpty(), "$typed, $length lettres")
+        }
     }
 }

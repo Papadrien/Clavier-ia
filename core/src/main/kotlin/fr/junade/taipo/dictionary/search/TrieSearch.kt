@@ -30,17 +30,22 @@ internal class TrieSearch(
     private val removedAccentCost: Double = SearchSettings.REMOVED_ACCENT_COST,
 ) {
 
+    /** Mémoire approchée de l'arbre parcouru ([WordTrie.approximateBytes]). */
+    val approximateBytes: Long get() = trie.approximateBytes
+
     /** Reçoit chaque mot trouvé : forme réelle, fréquence, coût du chemin (accents compris), nombre de fautes. */
     fun interface Visitor {
         fun visit(word: String, frequency: Long, cost: Double, edits: Int)
     }
 
     /**
-     * Coupe une branche qui ne peut plus compter : appelé avec la plus grande fréquence du sous-arbre, le plus petit coût et le plus
-     * petit nombre de fautes de la ligne. Faux : aucun mot du sous-arbre ne peut entrer parmi les deux premiers du concours.
+     * Coupe une branche qui ne peut plus compter : appelé avec `ln(1 + f)`, f la plus grande fréquence du sous-arbre, le plus petit
+     * coût et le plus petit nombre de fautes de la ligne. Faux : aucun mot du sous-arbre ne peut entrer parmi les deux premiers du
+     * concours. Doit rester vrai pour un coût et des fautes plus petits s'il l'est pour de plus grands (le parcours l'appelle aussi
+     * avec la ligne du parent, plus petite, pour ne pas calculer celle d'un enfant perdu d'avance).
      */
     fun interface Pruner {
-        fun canMatter(maxFrequency: Long, minCost: Double, minEdits: Int): Boolean
+        fun canMatter(maxLogFrequency: Double, minCost: Double, minEdits: Int): Boolean
     }
 
     /** Un mot trouvé : forme réelle, fréquence, coût (accents compris), fautes. */
@@ -70,7 +75,47 @@ internal class TrieSearch(
      */
     fun search(model: TouchModel, typedReal: String, budget: Double, maxEdits: Int, pruner: Pruner? = null, visitor: Visitor) {
         if (model.typed.isEmpty()) return
-        Walk(model, typedReal, budget, maxEdits, pruner, visitor).run()
+        Walk(model, typedReal, budget, maxEdits, pruner, visitor, null).run()
+    }
+
+    /** Reçoit chaque mot trouvé par [searchPrefixes] : longueur du début lu, puis comme [Visitor]. */
+    fun interface PrefixVisitor {
+        fun visit(length: Int, word: String, frequency: Long, cost: Double, edits: Int)
+    }
+
+    /**
+     * [search] pour chaque début du mot tapé de [model] à la fois : un seul parcours au lieu d'un par longueur. Le début de L lettres
+     * se lit avec le budget [budgets][L] et au plus [maxEdits][L] fautes ; [realOf] (L) donne sa forme réelle. Mêmes mots, mêmes coûts
+     * et fautes que [search] sur `model.slice(0, L)`, à une réserve près : les fautes permises valent 0 ou 1, et 0 seulement avec
+     * un budget nul ou des parties sans faute (cas de [Splitter]) ; une case n'y passe alors qu'exacte, dans un parcours comme dans
+     * l'autre.
+     */
+    fun searchPrefixes(model: TouchModel, realOf: (Int) -> String, budgets: DoubleArray, maxEdits: IntArray, visitor: PrefixVisitor) {
+        val n = model.typed.length
+        if (n == 0) return
+        val prefixes = Prefixes(model, realOf, budgets, maxEdits, visitor)
+        Walk(model, realOf(n), (1..n).maxOf { budgets[it] }, (1..n).maxOf { maxEdits[it] }, null, null, prefixes).run()
+    }
+
+    /** Débuts lus par [searchPrefixes] ; modèle et accents de chaque début calculés au premier mot trouvé. */
+    private inner class Prefixes(
+        private val model: TouchModel,
+        val realOf: (Int) -> String,
+        val budgets: DoubleArray,
+        val maxEdits: IntArray,
+        val visitor: PrefixVisitor,
+    ) {
+        /** Coût de la dernière lettre d'un début si elle est en trop ([TouchModel.endExtra]). */
+        val endExtras = DoubleArray(model.typed.length) { model.endExtra(it) }
+
+        /** Vrai si la lettre [index] coûte autant en trop à la fin d'un début qu'au milieu : la colonne finale vaut alors la colonne. */
+        val sameEnd = BooleanArray(model.typed.length) { endExtras[it] == model.extra(it) }
+        private val models = arrayOfNulls<TouchModel>(model.typed.length + 1)
+        private val marks = arrayOfNulls<String>(model.typed.length + 1)
+
+        fun modelOf(length: Int): TouchModel = models[length] ?: model.slice(0, length).also { models[length] = it }
+
+        fun marksOf(length: Int): String = marks[length] ?: typedMarksOf(realOf(length)).also { marks[length] = it }
     }
 
     /** Lettres qui comptent comme accent ou apostrophe : celles que l'arbre efface ([WordTrie.bareForm]). */
@@ -221,56 +266,95 @@ internal class TrieSearch(
     /** Vrai si la lettre tapée [t] portait un accent et que [c], de même lettre de base, n'en porte pas. */
     private fun isAccentRemoved(model: TouchModel, index: Int, t: Char, c: Char): Boolean = t != model.typed[index] && c == model.typed[index]
 
-    /** Un parcours de l'arbre : lignes de programmation dynamique, une par profondeur. */
+    /**
+     * Un parcours de l'arbre : lignes de programmation dynamique, une par profondeur, rangées à plat ([costs] : case j de la profondeur
+     * d en `d * width + j`). Avec [prefixes] ([searchPrefixes]), chaque ligne garde aussi, pour chaque longueur L, la case finale du
+     * début de L lettres ([endCosts]) : elle ne diffère de la case L de la ligne que par la lettre L - 1 tapée en trop, qui finit alors
+     * le mot ([Prefixes.endExtras]).
+     */
+    @Suppress("LongParameterList")
     private inner class Walk(
         private val model: TouchModel,
         private val typedReal: String,
         private val budget: Double,
         private val maxEdits: Int,
         private val pruner: Pruner?,
-        private val visitor: Visitor,
+        private val visitor: Visitor?,
+        private val prefixes: Prefixes?,
     ) {
         private val typed = model.typed
         private val n = typed.length
+        private val width = n + 1
         private val maxDepth = n + maxEdits
-        private val costs = Array(maxDepth + 1) { DoubleArray(n + 1) }
-        private val edits = Array(maxDepth + 1) { IntArray(n + 1) }
+        private val costs = DoubleArray((maxDepth + 1) * width)
+        private val edits = IntArray((maxDepth + 1) * width)
         private val labels = CharArray(maxDepth + 1)
         private val extras = DoubleArray(n) { model.extra(it) }
+        private val missing = model.missing
+        private val swap = model.swap
         private val typedMarks = typedMarksOf(typedReal)
+        private val endCosts = DoubleArray(if (prefixes == null) 0 else costs.size)
+        private val endEdits = IntArray(endCosts.size)
+
+        // Le mot tapé le plus court à lire : tout début peut finir dès la première lettre avec [prefixes].
+        private val shortestTyped = if (prefixes == null) n else 1
 
         // Plus petit nombre de fautes de la dernière ligne remplie, parmi ses cases dans le budget (voir [Pruner]).
         private var rowMinEdits = 0
 
         fun run() {
-            val root = costs[0]
-            val rootEdits = edits[0]
-            root[0] = 0.0
-            rootEdits[0] = 0
+            costs[0] = 0.0
+            edits[0] = 0
             for (j in 1..n) {
-                rootEdits[j] = j
-                root[j] = if (j > maxEdits) INFINITE else root[j - 1] + model.extra(j - 1)
+                edits[j] = j
+                costs[j] = if (j > maxEdits) INFINITE else costs[j - 1] + extras[j - 1]
             }
-            descend(WordTrie.ROOT, 0)
+            if (prefixes != null) {
+                for (length in 1..n) {
+                    endEdits[length] = length
+                    endCosts[length] = if (length > maxEdits) INFINITE else costs[length - 1] + prefixes.endExtras[length - 1]
+                }
+            }
+            descend(WordTrie.ROOT, 0, 0.0, 0)
         }
 
-        private fun descend(node: Int, depth: Int) {
+        /**
+         * Visite [node] puis ses enfants. [minCost], [minEdits] : ceux de la ligne de [node] ; la ligne d'un enfant ne peut pas
+         * descendre plus bas, ils suffisent donc à écarter sans calcul un enfant que [pruner] couperait de toute façon.
+         */
+        private fun descend(node: Int, depth: Int, minCost: Double, minEdits: Int) {
+            val trie = trie
             if (depth > 0 && trie.firstEntry[node] >= 0) visitWords(node, depth)
             if (depth == maxDepth) return
             var child = trie.firstChild[node]
             while (child >= 0) {
-                val minCost = fillRow(trie.label[child], depth + 1)
-                if (minCost <= budget && (pruner == null || pruner.canMatter(trie.maxFrequency[child], minCost, rowMinEdits))) {
-                    descend(child, depth + 1)
+                val logFrequency = trie.maxLogFrequency[child]
+                if (isLongEnough(child, depth + 1) && (pruner == null || pruner.canMatter(logFrequency, minCost, minEdits))) {
+                    val childCost = fillRow(trie.label[child], depth + 1)
+                    val childEdits = rowMinEdits
+                    if (childCost <= budget && (pruner == null || pruner.canMatter(logFrequency, childCost, childEdits))) {
+                        descend(child, depth + 1, childCost, childEdits)
+                    }
                 }
                 child = trie.nextSibling[child]
             }
         }
 
+        /**
+         * Vrai si un mot du sous-arbre de [node] (profondeur [depth]) peut être assez long : un mot de D lettres ne lit pas plus de
+         * D + [maxEdits] lettres tapées (bande de [fillRow]), sa dernière case serait infinie.
+         */
+        private fun isLongEnough(node: Int, depth: Int): Boolean {
+            val remaining = trie.maxRemaining[node].toInt()
+            return remaining == WordTrie.UNBOUNDED_REMAINING || depth + remaining + maxEdits >= shortestTyped
+        }
+
         private fun visitWords(node: Int, depth: Int) {
-            val cost = costs[depth][n]
+            if (prefixes != null) return visitPrefixes(prefixes, node, depth)
+            val visitor = visitor ?: return
+            val cost = costs[depth * width + n]
             if (cost > budget) return
-            val faults = edits[depth][n]
+            val faults = edits[depth * width + n]
             var entry = trie.firstEntry[node]
             while (entry >= 0) {
                 val word = trie.entryWord[entry]
@@ -280,50 +364,105 @@ internal class TrieSearch(
             }
         }
 
-        // Case en cours de calcul (voir [fillCell]) : coût et fautes du meilleur pas trouvé.
-        private var stepCost = 0.0
-        private var stepFaults = 0
+        /** Les mots de [node] pour chaque début dont la case finale ([endCosts]) tient dans son budget. */
+        private fun visitPrefixes(prefixes: Prefixes, node: Int, depth: Int) {
+            for (length in maxOf(1, depth - maxEdits)..minOf(n, depth + maxEdits)) {
+                val cost = endCosts[depth * width + length]
+                if (cost > prefixes.budgets[length]) continue
+                val faults = endEdits[depth * width + length]
+                var entry = trie.firstEntry[node]
+                while (entry >= 0) {
+                    val word = trie.entryWord[entry]
+                    val final = finalCost(prefixes.modelOf(length), prefixes.realOf(length), prefixes.marksOf(length), word, cost, faults)
+                    if (final.edits <= prefixes.maxEdits[length]) {
+                        prefixes.visitor.visit(length, word, trie.entryFrequency[entry], final.cost, final.edits)
+                    }
+                    entry = trie.entryNext[entry]
+                }
+            }
+        }
 
-        /** Ligne de la profondeur [depth] pour la lettre [c] ; renvoie son plus petit coût. */
+        /**
+         * Ligne de la profondeur [depth] pour la lettre [c] ; renvoie son plus petit coût. Seule la bande des cases à [maxEdits] fautes
+         * au plus de la diagonale est calculée (une case plus loin compte au moins `|j - depth|` fautes) ; ses deux bords et la
+         * dernière case, lus ensuite, sont remis à l'infini.
+         */
         private fun fillRow(c: Char, depth: Int): Double {
             labels[depth] = c
-            val row = costs[depth]
-            val rowEdits = edits[depth]
+            val base = depth * width
             val replacements = model.replacementsFor(c)
             // Lettre du mot voulu absente du mot tapé, avant toute lettre tapée.
-            rowEdits[0] = edits[depth - 1][0] + 1
-            row[0] = if (rowEdits[0] > maxEdits) INFINITE else costs[depth - 1][0] + model.missing
-            var best = row[0]
-            var bestEdits = if (row[0] <= budget) rowEdits[0] else Int.MAX_VALUE
-            for (j in 1..n) {
-                fillCell(c, depth, j, replacements[j - 1])
-                val cost = if (stepFaults > maxEdits) INFINITE else stepCost
-                row[j] = cost
-                rowEdits[j] = stepFaults
+            edits[base] = edits[base - width] + 1
+            costs[base] = if (edits[base] > maxEdits) INFINITE else costs[base - width] + missing
+            var best = costs[base]
+            var bestEdits = if (best <= budget) edits[base] else Int.MAX_VALUE
+            val from = maxOf(1, depth - maxEdits)
+            val to = minOf(n, depth + maxEdits)
+            if (from - 1 >= 1) costs[base + from - 1] = INFINITE
+            if (to + 1 <= n) costs[base + to + 1] = INFINITE
+            if (to < n) costs[base + n] = INFINITE
+            for (j in from..to) {
+                val cost = fillCell(c, depth, j, replacements[j - 1], costs, edits, extras[j - 1])
                 if (cost < best) best = cost
-                if (cost <= budget && stepFaults < bestEdits) bestEdits = stepFaults
+                if (cost <= budget && edits[base + j] < bestEdits) bestEdits = edits[base + j]
+            }
+            if (prefixes != null) {
+                // Cases finales des débuts : même calcul, la lettre L - 1 en trop finissant le mot, la case d'au-dessus étant finale.
+                if (from - 1 >= 1) endCosts[base + from - 1] = INFINITE
+                if (to + 1 <= n) endCosts[base + to + 1] = INFINITE
+                for (length in from..to) {
+                    if (prefixes.sameEnd[length - 1]) {
+                        endCosts[base + length] = costs[base + length]
+                        endEdits[base + length] = edits[base + length]
+                        continue
+                    }
+                    val cost = fillCell(c, depth, length, replacements[length - 1], endCosts, endEdits, prefixes.endExtras[length - 1])
+                    if (cost < best) best = cost
+                    if (cost <= budget && endEdits[base + length] < bestEdits) bestEdits = endEdits[base + length]
+                }
             }
             rowMinEdits = bestEdits
             return best
         }
 
-        /** Meilleur pas vers la case [j] de la profondeur [depth] (lettre [c]) : lettre lue, oubliée, en trop, ou inversion. */
-        private fun fillCell(c: Char, depth: Int, j: Int, replace: Double) {
-            val above = costs[depth - 1]
-            val aboveEdits = edits[depth - 1]
-            stepCost = above[j - 1] + replace
-            stepFaults = aboveEdits[j - 1] + if (replace == 0.0) 0 else 1
-            take(above[j] + model.missing, aboveEdits[j] + 1) // lettre oubliée
-            take(costs[depth][j - 1] + extras[j - 1], edits[depth][j - 1] + 1) // lettre tapée en trop
-            if (isSwap(c, depth, j)) take(costs[depth - 2][j - 2] + model.swap, edits[depth - 2][j - 2] + 1)
-        }
-
-        /** Garde le pas ([cost], [faults]) s'il coûte moins (à coût égal, s'il compte moins de fautes). */
-        private fun take(cost: Double, faults: Int) {
-            if (cost < stepCost || (cost == stepCost && faults < stepFaults)) {
-                stepCost = cost
-                stepFaults = faults
+        /**
+         * Meilleur pas vers la case [j] de la profondeur [depth] (lettre [c]) : lettre lue, oubliée, en trop, ou inversion ; à coût
+         * égal, le moins de fautes. Écrit la case dans [into] et [intoEdits] (lignes de [costs] ou de [endCosts], d'où vient aussi la
+         * case d'au-dessus : lettre oubliée) et renvoie son coût, infini au-delà de [maxEdits] fautes. [extra] : coût de la lettre
+         * tapée [j] - 1 en trop.
+         */
+        @Suppress("LongParameterList")
+        private fun fillCell(c: Char, depth: Int, j: Int, replace: Double, into: DoubleArray, intoEdits: IntArray, extra: Double): Double {
+            val here = depth * width + j
+            val diagonal = here - width - 1
+            var cost = costs[diagonal] + replace
+            var faults = edits[diagonal] + if (replace == 0.0) 0 else 1
+            // Lettre oubliée.
+            val upCost = into[here - width] + missing
+            val upFaults = intoEdits[here - width] + 1
+            if (upCost < cost || (upCost == cost && upFaults < faults)) {
+                cost = upCost
+                faults = upFaults
             }
+            // Lettre tapée en trop.
+            val leftCost = costs[here - 1] + extra
+            val leftFaults = edits[here - 1] + 1
+            if (leftCost < cost || (leftCost == cost && leftFaults < faults)) {
+                cost = leftCost
+                faults = leftFaults
+            }
+            if (isSwap(c, depth, j)) {
+                val swapCost = costs[diagonal - width - 1] + swap
+                val swapFaults = edits[diagonal - width - 1] + 1
+                if (swapCost < cost || (swapCost == cost && swapFaults < faults)) {
+                    cost = swapCost
+                    faults = swapFaults
+                }
+            }
+            if (faults > maxEdits) cost = INFINITE
+            into[here] = cost
+            intoEdits[here] = faults
+            return cost
         }
 
         /** Vrai si les lettres tapées [j] - 2 et [j] - 1 sont les deux dernières lettres du chemin, inversées. */
@@ -404,22 +543,26 @@ internal class TrieSearch(
         private val accepts: (word: String, length: Int) -> Boolean,
     ) {
         private val typed = model.typed
-        private val partCache = HashMap<Long, List<Hit>>()
+        private val prefixCache = HashMap<Int, Array<List<Hit>>>()
         private val sequenceCache = HashMap<Long, List<Split>>()
 
         /** Les meilleurs mots pour la partie [from] ..< [to] du mot tapé. */
-        fun parts(from: Int, to: Int): List<Hit> = partCache.getOrPut(from.toLong() shl Int.SIZE_BITS or to.toLong()) {
-            val length = to - from
-            val partBudget = minOf(budget, partBudgetFor(length))
-            val found = ArrayList<Hit>()
-            // Accents du mot tapé : seulement si la forme nue s'aligne lettre à lettre sur la forme réelle.
-            val real = if (typedReal.length == typed.length) typedReal.substring(from, to) else typed.substring(from, to)
+        fun parts(from: Int, to: Int): List<Hit> = partsFrom(from)[to - from]
+
+        /** Les meilleurs mots de chaque partie qui commence en [from], par longueur : un seul parcours ([searchPrefixes]). */
+        private fun partsFrom(from: Int): Array<List<Hit>> = prefixCache.getOrPut(from) {
+            val rest = typed.length - from
+            val budgets = DoubleArray(rest + 1) { length -> minOf(budget, partBudgetFor(length)) }
             // Langue à mots composés : parties sans faute (« schwesterherz » n'est pas « schwestern herz »).
-            val partEdits = if (settings.compounds) 0 else partEditsFor(length)
-            search(model.slice(from, to), real, partBudget, partEdits) { word, frequency, cost, edits ->
-                if (accepts(word, length)) found += Hit(word, frequency, cost, edits)
+            val maxEdits = IntArray(rest + 1) { length -> if (settings.compounds) 0 else partEditsFor(length) }
+            // Accents du mot tapé : seulement si la forme nue s'aligne lettre à lettre sur la forme réelle.
+            val source = if (typedReal.length == typed.length) typedReal else typed
+            val found = Array(rest + 1) { ArrayList<Hit>() }
+            val realOf = { length: Int -> source.substring(from, from + length) }
+            searchPrefixes(model.slice(from, typed.length), realOf, budgets, maxEdits) { length, word, frequency, cost, edits ->
+                if (accepts(word, length)) found[length] += Hit(word, frequency, cost, edits)
             }
-            found.sortedByDescending { it.score }.take(MAX_PART_HITS)
+            Array(rest + 1) { length -> found[length].sortedByDescending { it.score }.take(MAX_PART_HITS) }
         }
 
         /** Suites d'au plus [partsLeft] mots qui couvrent le mot tapé depuis [from] (une seule partie comprise). */
@@ -430,15 +573,22 @@ internal class TrieSearch(
             val result = ArrayList<Split>()
             if (from > 0) for (hit in parts(from, typed.length)) result += Split(listOf(hit), emptyList(), 0.0, 0, elided = false)
             if (partsLeft < 2) return result
+            // Les suites de fin d'abord : une partie de tête n'est cherchée que si une suite peut la suivre (la plupart des coupures
+            // d'un mot collé n'en ont aucune, et chaque partie est une recherche dans l'arbre).
             for (k in from + 1 until typed.length) {
                 // Espace oubliée : « bonjourtoi ».
-                combine(parts(from, k), sequences(k, partsLeft - 1), settings.forgottenSpaceCost, result)
+                combineIfPossible(from, k, sequences(k, partsLeft - 1), settings.forgottenSpaceCost, result)
                 // Lettre voisine de l'espace tapée à sa place : « jesuisnla ».
                 if (k + 1 < typed.length && settings.touchesSpace(typed[k], proximity)) {
-                    combine(parts(from, k), sequences(k + 1, partsLeft - 1), model.spaceSlip(k, settings.spaceSlipCost), result)
+                    combineIfPossible(from, k, sequences(k + 1, partsLeft - 1), model.spaceSlip(k, settings.spaceSlipCost), result)
                 }
             }
             return result.sortedBy { it.cost }.take(MAX_SEQUENCES)
+        }
+
+        /** [combine] avec les mots de [from] ..< [to] en tête, cherchés seulement si l'une des [tails] tient dans le budget. */
+        private fun combineIfPossible(from: Int, to: Int, tails: List<Split>, joinCost: Double, into: MutableList<Split>) {
+            if (tails.any { joinCost + it.cost <= budget }) combine(parts(from, to), tails, joinCost, into)
         }
 
         private fun combine(heads: List<Hit>, tails: List<Split>, joinCost: Double, into: MutableList<Split>) {

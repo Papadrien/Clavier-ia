@@ -122,7 +122,7 @@ object DictionaryLoader {
                 confidence = confidenceOf(language),
                 accentPolicy = accentPolicyOf(language),
                 search = searchOf(context, language),
-            )
+            ).also { it.warmSearchIndex() }
         } catch (e: java.io.IOException) {
             AppLog.w(TAG, "liste de démarrage $language illisible", e)
             return false
@@ -252,7 +252,7 @@ object DictionaryLoader {
         // Proximité des touches de la disposition de la langue : départage les corrections à distance égale.
         val proximity = phase(timings, "proximité") { proximityOf(context, language) }
         val ngrams = phase(timings, "bigrammes") { readBigrams(context, language) }
-        return phase(timings, "construction") {
+        val dictionary = phase(timings, "construction") {
             Dictionary.withFrequencies(
                 frequencies,
                 inflectionsFor(language),
@@ -265,6 +265,9 @@ object DictionaryLoader {
                 search = searchOf(context, language),
             )
         }
+        // Arbre du nouveau moteur de recherche construit ici, hors du thread principal (étape 6 du plan du 18/12/2026).
+        phase(timings, "arbre de recherche") { dictionary.warmSearchIndex() }
+        return dictionary
     }
 
     /**
