@@ -105,6 +105,25 @@ class Dictionary private constructor(
         totalFrequency
     }
 
+    /**
+     * Préchauffage, après [warmSearchIndex] et hors du thread principal : une correction et une bande sur des mots faits d'un mot
+     * courant de la liste (faute, mots collés, début de mot). Le premier appel payait seul les index paresseux et la compilation du
+     * code (79 ms sur Pixel 9, étape 6) ; c'est fait ici, au chargement. Sans effet sur l'état du dictionnaire.
+     */
+    fun warmUp() {
+        val best = candidateWords.indices
+            .filter { candidateWords[it].length in WARM_UP_LENGTHS && candidateWords[it].all { c -> c in 'a'..'z' } }
+            .maxByOrNull { candidateFrequencies[it] } ?: return
+        val word = candidateWords[best]
+        val middle = word.length / 2
+        val typo = word.substring(0, middle - 1) + word[middle] + word[middle - 1] + word.substring(middle + 1)
+        for (text in listOf(typo, typo.dropLast(1), word + word, word + "n" + word)) {
+            correctionFor(text)
+            suggestionSlotsFor(text)
+        }
+        suggestionSlotsFor(word.take(WARM_UP_PREFIX))
+    }
+
     /** Moteur de recherche des corrections ([SearchSettings.engine]), pour l'écran de diagnostic. */
     val searchEngine: SearchEngine get() = search.engine
 
@@ -794,6 +813,9 @@ class Dictionary private constructor(
         // Mots à trois fautes : un concours à part, retenu seulement si aucun mot n'est à deux fautes ou moins (ordre du moteur
         // historique, qui ne les cherche qu'à défaut) ; sinon un mot fréquent à trois fautes passait devant le bon (« trrouvegt »).
         val far = CandidateContest(penalty)
+        // Rivaux des mots à trois fautes : eux plus les coupures, pour écarter plus tôt les mots qui ne peuvent plus compter.
+        val rivals = CandidateContest(penalty)
+        val splitBudget = TrieSearch.budgetFor(typedBare.length)
 
         fun offer(candidate: String, frequency: Long, cost: Double, edits: Int, isPersonal: Boolean) {
             if (candidate in dominatedByAccented) return
@@ -801,31 +823,37 @@ class Dictionary private constructor(
             val habit = if (activeHabits != null && edits <= contest.bestDistance) activeHabits.score(lower, candidate) else HabitScore.NONE
             var score = CandidateScore.of(frequency, 0, isSwap, isPersonal, habit) - CandidateScore.COST * cost
             if (context != null) score += confidence.contextWeight * ngrams.bonus(context, candidate)
-            (if (edits >= THREE_EDITS) far else contest).offer(candidate, edits, score, cost.roundToInt(), isSwap)
+            if (edits >= THREE_EDITS) {
+                far.offer(candidate, edits, score, cost.roundToInt(), isSwap)
+                rivals.offer(candidate, edits, score, cost.roundToInt(), isSwap)
+            } else {
+                contest.offer(candidate, edits, score, cost.roundToInt(), isSwap)
+            }
         }
 
         val pruner = if (activeHabits != null) null else triePruner(context != null, contest, far)
-        searchNearFirst(engine, model, lower, budget, maxEdits, pruner, contest) { word, frequency, cost, edits ->
+        val farSearch = FarSearch(engine, model, lower, splitBudget, context, pruner != null, far, rivals)
+        searchNearFirst(engine, model, lower, budget, maxEdits, pruner, contest, farSearch::pruner) { word, frequency, cost, edits ->
             offer(word, frequency, cost, edits, false)
         }
         // Mots personnels absents des listes : un petit arbre à eux, le temps de l'appel.
-        val ownWords = personal.keys.filter { it !in frequencies }
-        if (ownWords.isNotEmpty()) {
-            ownWordsSearch(ownWords).search(model, lower, budget, maxEdits) { word, frequency, cost, edits ->
-                offer(word, frequency, cost, edits, true)
-            }
+        ownWordsSearch(personal)?.search(model, lower, budget, maxEdits) { word, frequency, cost, edits ->
+            offer(word, frequency, cost, edits, true)
         }
         // Coupures : pas quand un mot seul est déjà à une faute probable (une coupure compte au moins une faute, et le parcours des
         // parties coûte autant que la recherche elle-même).
         val result = if (contest.best == null && far.best != null) far else contest
-        if (maxDistance >= 2 && !hasCheapSingle(result)) offerSplits(engine, model, lower, TrieSearch.budgetFor(typedBare.length), context, result)
+        if (maxDistance >= 2 && !hasCheapSingle(result)) {
+            offerSplits(farSearch.splits ?: scoredSplits(engine, model, lower, splitBudget, context), result)
+        }
         return result
     }
 
     /**
      * Recherche de [trieCandidates]. Les mots à trois fautes ne servent qu'à défaut des autres ([contest] vide) : un premier parcours
      * n'entre que dans les branches qui peuvent encore donner deux fautes au plus (mêmes mots, mêmes coûts, même ordre que le parcours
-     * complet), et le parcours complet n'a lieu que s'il n'en trouve aucun (étape 6 : un mot long faux coûtait trois fois plus).
+     * complet), et le parcours complet n'a lieu que s'il n'en trouve aucun (étape 6 : un mot long faux coûtait trois fois plus). Il
+     * ne donne alors que des mots à trois fautes, coupés d'après [farPruner] (appelé juste avant).
      */
     @Suppress("LongParameterList")
     private fun searchNearFirst(
@@ -836,6 +864,7 @@ class Dictionary private constructor(
         maxEdits: Int,
         pruner: TrieSearch.Pruner?,
         contest: CandidateContest,
+        farPruner: () -> TrieSearch.Pruner?,
         visitor: TrieSearch.Visitor,
     ) {
         if (maxEdits >= THREE_EDITS) {
@@ -846,6 +875,8 @@ class Dictionary private constructor(
                 if (edits < THREE_EDITS) visitor.visit(word, frequency, cost, edits)
             }
             if (contest.best != null) return
+            engine.search(model, lower, budget, maxEdits, farPruner(), visitor)
+            return
         }
         engine.search(model, lower, budget, maxEdits, pruner, visitor)
     }
@@ -874,28 +905,83 @@ class Dictionary private constructor(
         }
     }
 
-    /** Petit arbre des mots personnels [ownWords] absents des listes, le temps d'un appel. */
-    private fun ownWordsSearch(ownWords: List<String>): TrieSearch = TrieSearch(
-        WordTrie.build(ownWords, LongArray(ownWords.size) { personalFrequency }, keepsLetter),
-        keepsLetter,
-        accentPolicy.missingAccentCost,
-        search.removedAccentCost,
-    )
+    /**
+     * Parcours à trois fautes de [trieCandidates] (voir [searchNearFirst]), qui ne donne que des mots à trois fautes : le premier
+     * parcours a trouvé tous ceux à deux fautes ou moins, aucun. Juste avant, [pruner] cherche les coupures ([splits], cherchées de
+     * toute façon ensuite). Deux mots connus collés tels quels ([isExactGlue]) : aucun mot à trois fautes. Sinon, avec la coupe des
+     * branches ([prunes]) : tant que [far] est vide, rien n'est coupé (un premier mot à trois fautes change les coupures permises,
+     * [isPlausibleSplit], `alone`) ; ensuite, un mot qui ne peut entrer parmi les deux premiers de [rivals] (mots à trois fautes et
+     * coupures permises) ne change rien au concours final, où ils se retrouvent tous.
+     */
+    @Suppress("LongParameterList")
+    private inner class FarSearch(
+        private val engine: TrieSearch,
+        private val model: TouchModel,
+        private val lower: String,
+        private val splitBudget: Double,
+        private val context: String?,
+        private val prunes: Boolean,
+        private val far: CandidateContest,
+        private val rivals: CandidateContest,
+    ) {
+        var splits: List<ScoredSplit>? = null
+            private set
+
+        fun pruner(): TrieSearch.Pruner? {
+            val found = scoredSplits(engine, model, lower, splitBudget, context).also { splits = it }
+            if (found.any { isExactGlue(it.split, lower) }) return NOTHING_MATTERS
+            if (!prunes) return null
+            for (scored in found) if (isPlausibleSplit(scored.split, alone = false)) scored.offerTo(rivals)
+            val contextBound = if (context != null) confidence.contextWeight * NgramModel.MAX_BONUS else 0.0
+            return TrieSearch.Pruner { maxLogFrequency, minCost, _ ->
+                val bound = CandidateScore.FREQUENCY * maxLogFrequency - CandidateScore.COST * minCost + CandidateScore.SWAP + contextBound
+                far.best == null || rivals.couldPlace(THREE_EDITS, bound)
+            }
+        }
+    }
+
+    /** Petit arbre des mots personnels ([personal]) absents des listes, le temps d'un appel ; null s'il n'y en a pas. */
+    private fun ownWordsSearch(personal: Map<String, String>): TrieSearch? {
+        val ownWords = personal.keys.filter { it !in frequencies }
+        if (ownWords.isEmpty()) return null
+        return TrieSearch(
+            WordTrie.build(ownWords, LongArray(ownWords.size) { personalFrequency }, keepsLetter),
+            keepsLetter,
+            accentPolicy.missingAccentCost,
+            search.removedAccentCost,
+        )
+    }
 
     /**
-     * Lectures de [lower] en plusieurs mots (voir [TrieSearch.splits]), mises au même concours que les mots seuls. Score : somme des
+     * Vrai si [split] lit [lower] comme deux mots d'au moins [MIN_GLUED_PART] lettres tapés sans faute, l'espace oubliée
+     * (« faireaussi ») ou ratée sur une lettre voisine de la barre (« fairenaussi »). Un mot seul à trois fautes n'est alors pas
+     * cherché (étape 6 : c'était les deux tiers du temps d'un mot collé, pour ne rien trouver le plus souvent). Banc : espace
+     * oubliée + 0,7 à + 5,3 points selon la langue, espace ratée + 0,2 à + 1,6 ; un ou deux mots inconnus sur 300 coupés à tort ;
+     * mots longs à trois fautes - 0,33 en français, anglais et finnois. Mots de 3 lettres ou moins exclus : « jesuisnla » et des
+     * mots longs à trois fautes s'y perdaient.
+     */
+    private fun isExactGlue(split: TrieSearch.Split, lower: String): Boolean {
+        if (split.elided || split.parts.size != 2 || split.text.length - lower.length !in 0..1) return false
+        return split.parts.all { it.edits == 0 && it.word.length >= MIN_GLUED_PART }
+    }
+
+    /** Une lecture en plusieurs mots et son score au concours. */
+    private class ScoredSplit(val split: TrieSearch.Split, val score: Double) {
+        fun offerTo(contest: CandidateContest) = contest.offer(split.text, split.edits, score, split.cost.roundToInt(), false)
+    }
+
+    /**
+     * Lectures de [lower] en plusieurs mots (voir [TrieSearch.splits]), pour le même concours que les mots seuls. Score : somme des
      * ln(1 + fréquence) des mots, moins ln(total) par mot ajouté (probabilité de la suite contre celle d'un mot), moins le coût, plus
      * le contexte (mot précédent -> premier mot, puis chaque mot -> le suivant). Une élision (« l' ») ne compte pas comme un mot.
      */
-    @Suppress("LongParameterList")
-    private fun offerSplits(
+    private fun scoredSplits(
         engine: TrieSearch,
         model: TouchModel,
         lower: String,
         budget: Double,
         context: String?,
-        contest: CandidateContest,
-    ) {
+    ): List<ScoredSplit> {
         val commonFrequency = commonWordFrequency
         val splits = engine.splits(
             model,
@@ -907,12 +993,10 @@ class Dictionary private constructor(
             isCommon = { (frequencies[it] ?: 0L) >= commonFrequency },
             isExcluded = { it in dominatedByAccented },
         )
-        if (splits.isEmpty()) return
+        if (splits.isEmpty()) return emptyList()
         val logTotal = ln(1.0 + totalFrequency)
         val weight = confidence.contextWeight
-        // Sans mot seul au concours, une coupure que les bigrammes ne soutiennent pas reste permise (mots courants quand même).
-        val alone = contest.best == null && search.unsupportedSplitsWhenAlone
-        for (split in splits.filter { isPlausibleSplit(it, alone) }) {
+        return splits.map { split ->
             // Une élision (« l' ») ne compte pas comme un mot : elle forme un seul mot avec le suivant (« l'école »).
             val counted = if (split.elided) split.parts.drop(1) else split.parts
             val words = counted.map { it.word }.toMutableList()
@@ -923,8 +1007,15 @@ class Dictionary private constructor(
                 if (context != null) score += weight * ngrams.bonus(context, words.first())
                 for (i in 1 until words.size) score += weight * ngrams.bonus(words[i - 1], words[i])
             }
-            contest.offer(split.text, split.edits, score, split.cost.roundToInt(), false)
+            ScoredSplit(split, score)
         }
+    }
+
+    /** Met au concours [contest] les coupures [splits] permises ([isPlausibleSplit]). */
+    private fun offerSplits(splits: List<ScoredSplit>, contest: CandidateContest) {
+        // Sans mot seul au concours, une coupure que les bigrammes ne soutiennent pas reste permise (mots courants quand même).
+        val alone = contest.best == null && search.unsupportedSplitsWhenAlone
+        for (scored in splits) if (isPlausibleSplit(scored.split, alone)) scored.offerTo(contest)
     }
 
     /**
@@ -1549,6 +1640,12 @@ class Dictionary private constructor(
 
         /** Contextes dont les prédictions sont gardées en mémoire. */
         private const val PREDICTION_CACHE_SIZE = 64
+        private val WARM_UP_LENGTHS = 6..10
+        private const val MIN_GLUED_PART = 4
+
+        /** Coupe toutes les branches : aucun mot cherché. */
+        private val NOTHING_MATTERS = TrieSearch.Pruner { _, _, _ -> false }
+        private const val WARM_UP_PREFIX = 3
 
         /** Longueur minimale du début tapé pour proposer des complétions malgré une faute ([fuzzyCompletions]). */
         private const val FUZZY_MIN_PREFIX = 4

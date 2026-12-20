@@ -122,7 +122,10 @@ object DictionaryLoader {
                 confidence = confidenceOf(language),
                 accentPolicy = accentPolicyOf(language),
                 search = searchOf(context, language),
-            ).also { it.warmSearchIndex() }
+            ).also {
+                it.warmSearchIndex()
+                it.warmUp()
+            }
         } catch (e: java.io.IOException) {
             AppLog.w(TAG, "liste de démarrage $language illisible", e)
             return false
@@ -267,6 +270,8 @@ object DictionaryLoader {
         }
         // Arbre du nouveau moteur de recherche construit ici, hors du thread principal (étape 6 du plan du 18/12/2026).
         phase(timings, "arbre de recherche") { dictionary.warmSearchIndex() }
+        // Première correction et première bande préparées ici aussi (index paresseux, compilation du code).
+        phase(timings, "préchauffage") { dictionary.warmUp() }
         return dictionary
     }
 

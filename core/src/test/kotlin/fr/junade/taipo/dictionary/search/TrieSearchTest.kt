@@ -84,6 +84,30 @@ class TrieSearchTest {
     }
 
     @Test
+    fun `deux mots connus colles restent coupes malgre un mot long a trois fautes`() {
+        // Étape 6 : deux mots de 4 lettres ou plus tapés sans faute ; le mot seul à trois fautes n'est pas cherché.
+        val withRival = Dictionary.withFrequencies(
+            words + ("maisonvhzt" to 5_000_000L),
+            proximity = SearchTestLayouts.AZERTY,
+            search = SearchSettings.forLanguage(KeyboardLanguage.FR, SearchEngine.TRIE),
+        )
+        assertEquals("maison chat", withRival.correctionFor("maisonchat"))
+        // Espace ratée : n touche la barre en AZERTY.
+        assertEquals("maison chat", withRival.correctionFor("maisonnchat"))
+    }
+
+    @Test
+    fun `le prechauffage ne change aucune correction`() {
+        val typed = listOf("vjat", "mercu", "ecple", "jesuisnla", "bonjourtoi", "maisonchat", "chein", "por")
+        val fresh = dictionary(SearchEngine.TRIE)
+        val before = typed.map { fresh.correctionFor(it) to fresh.suggestionSlotsFor(it).toString() }
+        fresh.warmUp()
+        assertEquals(before, typed.map { fresh.correctionFor(it) to fresh.suggestionSlotsFor(it).toString() })
+        // Sans mot assez long, rien à préchauffer : pas d'erreur.
+        Dictionary.withFrequencies(mapOf("je" to 10L), search = SearchSettings.forLanguage(KeyboardLanguage.FR, SearchEngine.TRIE)).warmUp()
+    }
+
+    @Test
     fun `un mot connu n'est jamais coupe`() {
         assertNull(trie.correctionFor("portefeuille"))
         assertNull(trie.correctionFor("bonjour"))

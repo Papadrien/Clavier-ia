@@ -1225,3 +1225,61 @@ langue, 150 ms pour le français au premier chargement (avant compilation à la 
 
 Si un seuil n'est pas tenu sur le téléphone : d'abord le cache de l'arbre sur disque (construction) ou une nouvelle passe en Kotlin
 (temps), puis seulement la note de décision `docs/decision-moteur-cpp.md` avant tout C++ (plan, étape 6).
+
+### Mesure sur Pixel 9 et deuxième passe (20/12/2026)
+
+**Pixel 9** (Android 17, écran Diagnostic mémoire, français ; build debug) :
+
+| Mesure | Pixel 9 | Seuil |
+|---|---|---|
+| Correction, une faute p95 | 1,67 ms | ≤ 5 ms |
+| Correction, deux fautes p95 | 2,32 ms | ≤ 5 ms |
+| **Correction, mots collés p95** | **8,70 ms** | ≤ 5 ms |
+| Bande, début de mot p95 | 0,74 ms | ≤ 8 ms |
+| Bande, mot faux p95 | 4,75 ms | ≤ 8 ms |
+| Arbre | 5,3 Mo, construit en 200 ms | ≤ 15 Mo, ≤ 300 ms |
+| Première correction après le chargement | 78,9 ms | — |
+
+Un seul seuil dépassé, les mots collés. Le Pixel 9 n'est pas un téléphone d'entrée de gamme : décision (utilisateur) de viser le Pixel 9
+avec une marge plutôt que les seuils tout juste.
+
+**D'où venait le temps des mots collés** (PC, corpus de l'écran Diagnostic) : la recherche des coupures ne comptait que pour 30 %. Les
+deux tiers restants, le parcours à trois fautes d'un mot seul : aucun mot ne s'y trouve à deux fautes ou moins, et dans 77 cas sur 100
+le parcours à trois fautes ne trouve rien non plus, mais il doit tout parcourir pour le savoir.
+
+**Deuxième passe** :
+
+- **Coupures avant les mots à trois fautes** (`Dictionary.FarSearch`, résultats identiques) : les coupures, cherchées de toute façon,
+  le sont avant le parcours à trois fautes ; dès qu'un mot à trois fautes est trouvé, une branche dont aucun mot ne peut entrer parmi
+  les deux premiers des mots à trois fautes et des coupures permises est coupée. Gain faible (- 8 %) : le plus souvent, ce parcours ne
+  trouve rien, et rien n'est coupé tant qu'il n'a rien trouvé (un premier mot à trois fautes change les coupures permises).
+- **Deux mots connus collés : pas de mot à trois fautes** (`Dictionary.isExactGlue`, change des résultats) : si une coupure lit le mot
+  tapé comme deux mots de 4 lettres ou plus, tapés sans faute, l'espace oubliée ou ratée sur une lettre voisine de la barre, le mot
+  seul à trois fautes n'est pas cherché. Banc, 15 langues : espace oubliée + 0,7 à + 5,3 points, espace ratée + 0,2 à + 1,6, cas fixe
+  italien « ciaontutti » gagné ; en contrepartie, un ou deux mots inconnus sur 300 coupés à tort (`inconnus.*.faux` + 0,3 à + 0,7) et
+  mots longs à trois fautes - 0,33 en français, anglais et finnois. Essais : sans longueur minimale, « jesuisnla » (cas fixe) et des
+  mots longs à trois fautes se perdaient (- 1 à - 1,3 point) ; 5 lettres au lieu de 4 : moitié moins de gain sur l'espace oubliée.
+- **Préchauffage** (`Dictionary.warmUp`, résultats identiques) : au chargement, hors du thread principal, juste après l'arbre, une
+  correction et une bande sur des mots faits d'un mot courant de la liste (faute, deux fautes, mots collés, début de mot). La première
+  correction ne paie plus seule les index paresseux et la compilation du code (79 ms sur Pixel 9). Nouvelle étape « préchauffage » des
+  temps de chargement.
+- Avec des habitudes apprises, la coupe des branches par la fréquence est désactivée (les habitudes ne sont pas bornées de la même
+  façon) : mesuré sur PC, les temps ne changent presque pas (+ 0,05 à + 0,2 ms au p95), les mesures sans habitudes restent valables.
+
+**Corpus « mots collés » de l'écran Diagnostic** : un mot sur trois a désormais une espace ratée (n ou v à sa place), comme au banc ;
+avant, il n'y avait que des espaces oubliées, le cas le plus favorable à la nouvelle règle.
+
+**Temps sur PC après la deuxième passe** (ms, p95 ; « avant » : fin de la première passe) :
+
+| Corpus | Avant | Après |
+|---|---|---|
+| Écran Diagnostic, mots collés (fr, espaces oubliées et ratées) | 4,12 | 1,84 |
+| Banc `--latency`, mots collés fr | 3,36 | 2,47 |
+| Banc `--latency`, mots collés en | 3,35 | 3,27 |
+| Banc `--latency`, mots collés es | 2,02 | 1,98 |
+| Banc `--latency`, mots collés pl | 2,33 | 2,02 |
+
+Le corpus du banc colle aussi des mots de 3 lettres (« the », « and »), que la règle laisse de côté : le gain y est plus faible, nul en
+anglais. Les autres cas ne changent pas. Sur ce PC, le rapport avec le Pixel 9 était d'environ 2,2 : attendu sur Pixel 9 autour de 4 ms
+pour les mots collés de l'écran Diagnostic, à confirmer. Ce qui reste : la recherche des coupures (environ 12 parcours de l'arbre par
+mot collé, 0,07 ms chacun sur PC) et le premier parcours à deux fautes d'un mot long.

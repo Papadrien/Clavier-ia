@@ -41,8 +41,8 @@ accentfaute.courants.ok=59.0
 accentfaute.courants.wrong=35.8
 accentfaute.varies.ok=68.4
 accentfaute.varies.wrong=27.0
-inconnus.courants.faux=84.0
-inconnus.varies.faux=79.33
+inconnus.courants.faux=84.33
+inconnus.varies.faux=80.0
 phrases.justes.changees=0.0
 contexte.e-è.ok=100.0
 contexte.c'è.ok=100.0
@@ -130,24 +130,23 @@ accentfaute.deux.varies.ok=74.6
 accentfaute.deux.varies.missed=9.3
 accentfaute.deux.varies.wrong=16.1
 accentfaute.deux.varies.surMotValide=0.6
-marche.espace.lettre.ok=87.4
+marche.espace.lettre.ok=87.6
 marche.espace.lettre.missed=3.0
-marche.espace.lettre.wrong=9.6
+marche.espace.lettre.wrong=9.4
 marche.espace.lettre.surMotValide=0.1
-marche.espace.oubli.ok=75.0
-marche.espace.oubli.missed=1.67
-marche.espace.oubli.wrong=23.33
+marche.espace.oubli.ok=76.0
+marche.espace.oubli.missed=1.33
+marche.espace.oubli.wrong=22.67
 marche.espace.oubli.surMotValide=5.36
 marche.cas.elisione.ok=100.0
 marche.cas.accento.ok=75.0
-marche.cas.spazio.ok=83.33
+marche.cas.spazio.ok=100.0
 marche.cas.due.ok=83.33
-marche.cas.total.ok=85.0
+marche.cas.total.ok=90.0
 [failing-cases]
 accenti	La citta e bella.
 accenti	Pero non ho tempo.
 errori	Sono molto stancho.
 marche:accento	pierche no
-marche:spazio	ciaontutti
 marche:due	bwbw
 [changed-sentences]
