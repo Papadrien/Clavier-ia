@@ -112,6 +112,10 @@ l'appareil, avec quatre corpus fixes ; en build debug, `SuggestionController` é
 (filtre `SuggestionController`). Mode d'emploi, lecture des chiffres et tableau à remplir : `docs/autocorrection-bench.md`,
 « Phase 6 ». **Non compilé ni exécuté** depuis l'environnement de développement : aucune mesure n'a encore été prise.
 
+Depuis l'étape 6 de la frappe en marchant (20/12/2026), le test compte cinq corpus (mots collés en plus) et mesure aussi la bande de
+suggestions ; l'écran Diagnostic mémoire (build debug) donne les mêmes temps par langue sans ordinateur, avec la construction et la
+mémoire de l'arbre du moteur. Seuils et chiffres sur PC : `docs/autocorrection-bench.md`, « Frappe en marchant, étape 6 ».
+
 ## Revue de code complète : performance (08/11/2026)
 
 Compilé et testé (tests JVM de l'app et de `:core`), **pas mesuré sur appareil** : les gains ci-dessous sont des allers-retours,

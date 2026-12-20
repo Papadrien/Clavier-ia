@@ -78,8 +78,9 @@ class Dictionary private constructor(
         Array(maxLength + 1) { length -> rare.filter { it.length == length } }
     }
 
-    // Moteur TRIE (étape 2 du plan du 18/12/2026) : arbre des mots proposables et des prénoms rares, construit au premier besoin
-    // (jamais avec le moteur d'origine). Les lettres qui ont leur propre touche (å, ö, ñ) restent dans les chemins de l'arbre.
+    // Moteur TRIE (étape 2 du plan du 18/12/2026) : arbre des mots proposables et des prénoms rares, construit au chargement
+    // ([warmSearchIndex]) ou, à défaut, au premier besoin (jamais avec le moteur d'origine). Les lettres qui ont leur propre touche
+    // (å, ö, ñ) restent dans les chemins de l'arbre.
     private val keepsLetter: (Char) -> Boolean = { proximity.hasOwnKey(it) }
 
     private val trieSearch: TrieSearch by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -92,7 +93,24 @@ class Dictionary private constructor(
     }
 
     // Somme des fréquences des mots proposables : une suite de mots se compare à un mot seul en probabilités (voir [trieCandidates]).
-    private val totalFrequency: Long by lazy(LazyThreadSafetyMode.NONE) { candidateFrequencies.sum() }
+    private val totalFrequency: Long by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { candidateFrequencies.sum() }
+
+    /**
+     * Étape 6 du plan du 18/12/2026 : construit l'arbre du moteur TRIE (sans effet avec le moteur d'origine). À appeler pendant le
+     * chargement, hors du thread principal : sinon la première correction à l'espace, sur le thread principal, le construirait.
+     */
+    fun warmSearchIndex() {
+        if (search.engine != SearchEngine.TRIE) return
+        trieSearch
+        totalFrequency
+    }
+
+    /** Moteur de recherche des corrections ([SearchSettings.engine]), pour l'écran de diagnostic. */
+    val searchEngine: SearchEngine get() = search.engine
+
+    /** Mémoire approchée de l'arbre du moteur TRIE, en octets ; 0 avec le moteur d'origine (voir [WordTrie.approximateBytes]). */
+    val searchIndexBytes: Long
+        get() = if (search.engine == SearchEngine.TRIE) trieSearch.approximateBytes else 0L
 
     /**
      * Mots seuls (sans fréquence connue) : tous ont la même fréquence, donc aucun n'est
@@ -131,6 +149,16 @@ class Dictionary private constructor(
     // Masque des lettres de chaque candidat (voir [letterMask]) : pré-filtre bon marché de la recherche par distance
     // d'édition. 8 octets par candidat (~400 Ko pour 50 000 mots).
     internal val candidateMasks: LongArray = LongArray(candidateWords.size) { letterMask(candidateWords[it]) }
+
+    // Deux premières lettres de chaque candidat (première << 16 | deuxième ; 0 pour une lettre absente), pour [fuzzyCompletions].
+    private val candidateHeads: IntArray by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        IntArray(candidateWords.size) { i ->
+            val word = candidateWords[i]
+            val first = word.getOrNull(0)?.code ?: 0
+            val second = word.getOrNull(1)?.code ?: 0
+            (first shl Char.SIZE_BITS) or second
+        }
+    }
 
     // Recherche sans accents ([AccentPolicy.foldsAccentsInSearch]) : forme sans accents de chaque candidat accentué (null s'il n'en a
     // pas), pour qu'un mot tapé sans signes diacritiques ne paie pas chaque accent comme une faute (« delws » -> « děláš » : une
@@ -777,7 +805,9 @@ class Dictionary private constructor(
         }
 
         val pruner = if (activeHabits != null) null else triePruner(context != null, contest, far)
-        engine.search(model, lower, budget, maxEdits, pruner) { word, frequency, cost, edits -> offer(word, frequency, cost, edits, false) }
+        searchNearFirst(engine, model, lower, budget, maxEdits, pruner, contest) { word, frequency, cost, edits ->
+            offer(word, frequency, cost, edits, false)
+        }
         // Mots personnels absents des listes : un petit arbre à eux, le temps de l'appel.
         val ownWords = personal.keys.filter { it !in frequencies }
         if (ownWords.isNotEmpty()) {
@@ -790,6 +820,34 @@ class Dictionary private constructor(
         val result = if (contest.best == null && far.best != null) far else contest
         if (maxDistance >= 2 && !hasCheapSingle(result)) offerSplits(engine, model, lower, TrieSearch.budgetFor(typedBare.length), context, result)
         return result
+    }
+
+    /**
+     * Recherche de [trieCandidates]. Les mots à trois fautes ne servent qu'à défaut des autres ([contest] vide) : un premier parcours
+     * n'entre que dans les branches qui peuvent encore donner deux fautes au plus (mêmes mots, mêmes coûts, même ordre que le parcours
+     * complet), et le parcours complet n'a lieu que s'il n'en trouve aucun (étape 6 : un mot long faux coûtait trois fois plus).
+     */
+    @Suppress("LongParameterList")
+    private fun searchNearFirst(
+        engine: TrieSearch,
+        model: TouchModel,
+        lower: String,
+        budget: Double,
+        maxEdits: Int,
+        pruner: TrieSearch.Pruner?,
+        contest: CandidateContest,
+        visitor: TrieSearch.Visitor,
+    ) {
+        if (maxEdits >= THREE_EDITS) {
+            val near = TrieSearch.Pruner { logFrequency, cost, edits ->
+                edits < THREE_EDITS && pruner?.canMatter(logFrequency, cost, edits) != false
+            }
+            engine.search(model, lower, budget, maxEdits, near) { word, frequency, cost, edits ->
+                if (edits < THREE_EDITS) visitor.visit(word, frequency, cost, edits)
+            }
+            if (contest.best != null) return
+        }
+        engine.search(model, lower, budget, maxEdits, pruner, visitor)
     }
 
     /** Fautes permises au moteur TRIE : [maxDistance] s'il borne la recherche, sinon deux, ou trois sur un mot long ([threeEdits]). */
@@ -810,8 +868,8 @@ class Dictionary private constructor(
      */
     private fun triePruner(hasContext: Boolean, contest: CandidateContest, far: CandidateContest): TrieSearch.Pruner {
         val contextBound = if (hasContext) confidence.contextWeight * NgramModel.MAX_BONUS else 0.0
-        return TrieSearch.Pruner { maxFrequency, minCost, minEdits ->
-            val bound = CandidateScore.FREQUENCY * ln(1.0 + maxFrequency) - CandidateScore.COST * minCost + CandidateScore.SWAP + contextBound
+        return TrieSearch.Pruner { maxLogFrequency, minCost, minEdits ->
+            val bound = CandidateScore.FREQUENCY * maxLogFrequency - CandidateScore.COST * minCost + CandidateScore.SWAP + contextBound
             if (minEdits >= THREE_EDITS) contest.best == null && far.couldPlace(minEdits, bound) else contest.couldPlace(minEdits, bound)
         }
     }
@@ -1213,10 +1271,12 @@ class Dictionary private constructor(
         var current = IntArray(n + 1)
         // Pré-filtre : à une erreur près, au plus une lettre du début tapé manque au mot (même idée que [searchCandidates]).
         val typedMask = letterMask(prefix)
+        val heads = candidateHeads
         for (i in candidateWords.indices) {
             if ((typedMask and candidateMasks[i].inv()).countOneBits() > 1) continue
             val frequency = candidateFrequencies[i]
             if (bestWords.size == count && frequency <= bestFrequencies[count - 1]) continue
+            if (!mayStartWithin1(heads[i], prefix)) continue
             val word = candidateWords[i]
             if (word.length < n || word.startsWith(prefix)) continue
             // Début du mot à une erreur de [prefix] : la ligne j = n - 1, n ou n + 1 lettres du mot doit atteindre 1 en colonne n.
@@ -1257,6 +1317,19 @@ class Dictionary private constructor(
             }
         }
         return bestWords
+    }
+
+    /**
+     * Condition nécessaire pour qu'un début de [word] soit à une erreur au plus de [prefix] (deux lettres au moins chacun) : sans
+     * erreur sur la première lettre, elles sont égales ; sinon, remplacée, la deuxième est commune ; oubliée ou inversée, le mot
+     * commence par la deuxième tapée ; ajoutée, sa deuxième lettre est la première tapée. Évite la plupart des calculs de
+     * [fuzzyCompletions] (étape 6 du plan du 18/12/2026), sur les deux lettres rangées dans [head] ([candidateHeads]) : pas de
+     * lecture du mot lui-même.
+     */
+    private fun mayStartWithin1(head: Int, prefix: String): Boolean {
+        val w0 = (head ushr Char.SIZE_BITS).toChar()
+        val w1 = (head and HEAD_LETTER_MASK).toChar()
+        return w0 == prefix[0] || w0 == prefix[1] || w1 == prefix[1] || w1 == prefix[0]
     }
 
     /** Forme accentuée trouvée pour une forme tapée. */
@@ -1479,6 +1552,7 @@ class Dictionary private constructor(
 
         /** Longueur minimale du début tapé pour proposer des complétions malgré une faute ([fuzzyCompletions]). */
         private const val FUZZY_MIN_PREFIX = 4
+        private const val HEAD_LETTER_MASK = 0xFFFF
 
         /** Pénalité d'une erreur d'édition dans le score unique quand la proximité des touches est inconnue (voir [searchCandidates]). */
         private const val NO_PROXIMITY_EDIT_PENALTY = 40.0

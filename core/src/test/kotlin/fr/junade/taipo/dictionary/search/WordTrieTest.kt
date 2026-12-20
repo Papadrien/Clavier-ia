@@ -59,4 +59,14 @@ class WordTrieTest {
         }
         assertEquals("abc", letters.toString())
     }
+
+    @Test
+    fun `chaque noeud connait le reste du plus long mot de son sous-arbre`() {
+        val trie = WordTrie.build(listOf("chat", "chats", "chien", "a"), longArrayOf(1, 2, 3, 4), plain)
+        assertEquals(5, trie.maxRemaining[WordTrie.ROOT].toInt())
+        assertEquals(3, trie.maxRemaining[trie.find("ch")].toInt())
+        assertEquals(1, trie.maxRemaining[trie.find("chat")].toInt())
+        assertEquals(0, trie.maxRemaining[trie.find("chats")].toInt())
+        assertEquals(0, trie.maxRemaining[trie.find("a")].toInt())
+    }
 }

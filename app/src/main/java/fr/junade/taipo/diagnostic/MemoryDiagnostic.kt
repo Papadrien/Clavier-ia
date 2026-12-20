@@ -13,8 +13,9 @@ import fr.junade.taipo.dictionary.DictionaryLoader
 /**
  * Mesures de l'écran « Diagnostic mémoire » (builds debug) : pour chaque langue, mémoire et temps de lecture de la liste
  * (`HashMap`, lue puis libérée) et de la table compacte que garde le dictionnaire ([CompactWordTable]), vitesse de recherche des deux, puis le
- * dictionnaire complet tel que le clavier le construit (durée de chaque étape du chargement et des premières utilisations),
- * avec la durée de corrections et de suggestions types.
+ * dictionnaire complet tel que le clavier le construit (durée de chaque étape du chargement et des premières utilisations,
+ * mémoire de l'arbre du moteur TRIE), avec la durée de corrections et de suggestions types (étape 6 du plan du 18/12/2026 :
+ * une faute, deux fautes, mots collés, bande de suggestions ; seuils dans docs/plan-autocorrection-frappe-en-marchant.md).
  *
  * Bloquant (plusieurs secondes par langue) : à appeler hors du thread principal. Les mesures de mémoire sont des écarts de
  * tas Java après ramasse-miettes : approximatives (à quelques Mo près), mais comparables entre elles. Aucun mot n'est rapporté,
@@ -68,10 +69,8 @@ class MemoryDiagnostic(private val context: Context) {
         val compactLookupNs = timeLookups(probes) { compact.frequencyOf(it) }
         report("Recherche (ns par mot) : HashMap $mapLookupNs, compacte $compactLookupNs")
 
-        // 4. Mots courants pour les corrections types : les plus fréquents de 5 lettres et plus, deux lettres inversées.
-        val typos = map.entries.asSequence().filter { it.key.length >= MIN_TYPO_LENGTH && it.key.all(Char::isLetter) }
-            .sortedByDescending { it.value }.take(TYPO_COUNT).map { swapMiddle(it.key) }.toList()
-        val prefixes = typos.map { it.take(PREFIX_LENGTH) }
+        // 4. Mots courants pour les corrections types.
+        val samples = Samples.from(map)
         compact = null
         map = null
 
@@ -88,21 +87,32 @@ class MemoryDiagnostic(private val context: Context) {
         val dictionaryBytes = usedHeap() - beforeDictionary
         report("Dictionnaire complet : ${mb(dictionaryBytes)} Mo, chargement $dictionaryMs ms (table, index, noms, bigrammes)")
         report("Étapes du chargement : " + timings.millis.entries.joinToString(", ") { "${it.key} ${it.value} ms" })
+        report("Moteur ${dictionary.searchEngine.name} : arbre de recherche ${mb(dictionary.searchIndexBytes)} Mo")
 
         // 6. Travail repoussé à la première utilisation (lazy) : fait pendant le préchargement ou à la première frappe.
-        val firstCorrectionMicros = typos.firstOrNull()?.let { typo -> timed { dictionary.correctionFor(typo) } }
-        val firstSuggestionMicros = prefixes.firstOrNull()?.let { prefix -> timed { dictionary.suggestionSlotsFor(prefix) } }
+        val firstCorrectionMicros = samples.typos.firstOrNull()?.let { typo -> timed { dictionary.correctionFor(typo) } }
+        val firstSuggestionMicros = samples.prefixes.firstOrNull()?.let { prefix -> timed { dictionary.suggestionSlotsFor(prefix) } }
         report(
             "Premières utilisations : première correction ${firstCorrectionMicros?.let(::ms) ?: "?"} ms, " +
                 "premières suggestions ${firstSuggestionMicros?.let(::ms) ?: "?"} ms",
         )
 
-        repeat(WARMUP_ROUNDS) { typos.forEach { dictionary.correctionFor(it) } }
-        val corrections = typos.map { typo -> timed { dictionary.correctionFor(typo) } }
-        report("Correction à l'espace (${corrections.size} fautes types) : ${stats(corrections)}")
-        val suggestions = prefixes.map { prefix -> timed { dictionary.suggestionSlotsFor(prefix) } }
-        report("Bande de suggestions (${suggestions.size} débuts de mot) : ${stats(suggestions)}")
+        val corrections = listOf("une faute" to samples.typos, "deux fautes" to samples.twoFaults, "mots collés" to samples.glued)
+        measureLatency("Correction à l'espace", corrections, report) { dictionary.correctionFor(it) }
+        val strips = listOf("début de mot" to samples.prefixes, "mot faux" to samples.twoFaults)
+        measureLatency("Bande de suggestions", strips, report) { dictionary.suggestionSlotsFor(it) }
         report("")
+    }
+
+    /** Latence de [action] pour chaque corpus de [corpora] (nom, textes), après échauffement : une ligne par corpus. */
+    private inline fun measureLatency(
+        title: String,
+        corpora: List<Pair<String, List<String>>>,
+        report: (String) -> Unit,
+        action: (String) -> Unit,
+    ) {
+        repeat(WARMUP_ROUNDS) { corpora.forEach { (_, texts) -> texts.forEach(action) } }
+        for ((label, texts) in corpora) report("$title, $label (${texts.size} mots) : ${stats(repeatedTimes(texts, action))}")
     }
 
     private inline fun timeLookups(probes: List<String>, lookup: (String) -> Long): Long {
@@ -115,6 +125,13 @@ class MemoryDiagnostic(private val context: Context) {
         return perLookup
     }
 
+    /** Durée de [action] pour chaque texte de [texts], la plus courte de [TIMED_ROUNDS] passages (écarte les pauses du système). */
+    private inline fun repeatedTimes(texts: List<String>, action: (String) -> Unit): List<Long> {
+        val best = LongArray(texts.size) { Long.MAX_VALUE }
+        repeat(TIMED_ROUNDS) { texts.forEachIndexed { i, text -> best[i] = minOf(best[i], timed { action(text) }) } }
+        return best.toList()
+    }
+
     private inline fun timed(block: () -> Unit): Long {
         val start = System.nanoTime()
         block()
@@ -125,12 +142,33 @@ class MemoryDiagnostic(private val context: Context) {
         if (micros.isEmpty()) return "aucune mesure"
         val sorted = micros.sorted()
         fun at(fraction: Double) = sorted[((sorted.size - 1) * fraction).toInt()]
-        return "médiane ${ms(at(0.5))} ms, p95 ${ms(at(0.95))} ms, max ${ms(sorted.last())} ms"
+        return "médiane ${ms(at(0.5))} ms, p95 ${ms(at(0.95))} ms, p99 ${ms(at(0.99))} ms, max ${ms(sorted.last())} ms"
     }
 
-    private fun swapMiddle(word: String): String {
-        val i = word.length / 2
-        return word.substring(0, i - 1) + word[i] + word[i - 1] + word.substring(i + 1)
+    /**
+     * Textes des corrections types, tirés des mots courants (les plus fréquents de 5 lettres et plus) : deux lettres inversées
+     * ([typos]) et, étape 6 du plan du 18/12/2026, deux fautes (inversion et dernière lettre oubliée), deux mots courants collés,
+     * débuts de mot.
+     */
+    private class Samples(val typos: List<String>, val twoFaults: List<String>, val glued: List<String>, val prefixes: List<String>) {
+        companion object {
+            fun from(map: Map<String, Long>): Samples {
+                val common = map.entries.asSequence().filter { it.key.length >= MIN_TYPO_LENGTH && it.key.all(Char::isLetter) }
+                    .sortedByDescending { it.value }.take(TYPO_COUNT).map { it.key }.toList()
+                val typos = common.map(::swapMiddle)
+                return Samples(
+                    typos = typos,
+                    twoFaults = typos.map { it.dropLast(1) },
+                    glued = common.indices.map { common[it] + common[(it + GLUE_STEP) % common.size] },
+                    prefixes = typos.map { it.take(PREFIX_LENGTH) },
+                )
+            }
+
+            private fun swapMiddle(word: String): String {
+                val i = word.length / 2
+                return word.substring(0, i - 1) + word[i] + word[i - 1] + word.substring(i + 1)
+            }
+        }
     }
 
     /** Tas Java occupé, après plusieurs passages du ramasse-miettes (les objets libérés ne comptent plus). */
@@ -160,6 +198,8 @@ class MemoryDiagnostic(private val context: Context) {
         const val TYPO_COUNT = 100
         const val MIN_TYPO_LENGTH = 5
         const val PREFIX_LENGTH = 3
+        const val GLUE_STEP = 7
+        const val TIMED_ROUNDS = 3
         const val GC_PASSES = 3
         const val GC_PAUSE_MS = 150L
     }

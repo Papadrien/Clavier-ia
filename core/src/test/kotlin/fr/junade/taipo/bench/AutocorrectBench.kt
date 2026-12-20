@@ -404,6 +404,12 @@ object AutocorrectBench {
      */
     private fun sameWord(result: String?, word: String): Boolean = result != null && (result == word || result.lowercase() == word)
 
+    /** Le dictionnaire du banc pour [profile] (mesure des temps, [LatencyBench]). */
+    fun dictionaryFor(root: File, profile: Profile): Dictionary {
+        this.profile = profile
+        return loadDictionary(root)
+    }
+
     fun loadDictionary(root: File, without: Set<String> = emptySet()): Dictionary {
         val frequencies = File(root, "dictionaries/${profile.code}.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
             Dictionary.parseFrequencyLines(lines, MIN_FREQUENCY)
@@ -1603,15 +1609,30 @@ object AutocorrectBench {
 }
 
 /**
- * `main [--lang=<code>] [--engine=legacy] [--write-baseline]` : affiche le rapport du banc (fr par défaut ; en, es, de, it, pt, nl, pl,
- * ro, cs, hu, sv, da, nb, fi). `--engine=legacy` : moteur de recherche d'origine (avant l'étape 4 du plan du 18/12/2026), référence
- * `baseline-engine-legacy.txt`.
+ * `main [--lang=<code>] [--engine=legacy] [--write-baseline] [--latency]` : affiche le rapport du banc (fr par défaut ; en, es, de,
+ * it, pt, nl, pl, ro, cs, hu, sv, da, nb, fi). `--engine=legacy` : moteur de recherche d'origine (avant l'étape 4 du plan du
+ * 18/12/2026), référence `baseline-engine-legacy.txt`. `--latency` : seulement les temps de l'étape 6 ([LatencyBench]).
  */
 fun main(args: Array<String>) {
     val root = AutocorrectBench.findRoot(File(System.getProperty("user.dir")))
     val legacy = "--engine=legacy" in args
     if (legacy) AutocorrectBench.engine = SearchEngine.LEGACY
-    val chosen = when {
+    val chosen = profileFor(args)
+    val profile = if (legacy) AutocorrectBench.withLegacyEngineBaseline(chosen) else chosen
+    if ("--latency" in args) {
+        println(LatencyBench.report(AutocorrectBench.dictionaryFor(root, profile), profile.code))
+        return
+    }
+    val report = AutocorrectBench.run(root, profile)
+    println(report.render())
+    if ("--write-baseline" in args) {
+        AutocorrectBench.writeBaseline(root, report, profile)
+        println("Référence écrite dans ${profile.baselinePath}")
+    }
+}
+
+private fun profileFor(args: Array<String>): AutocorrectBench.Profile =
+    when {
         "--lang=en-legacy" in args -> AutocorrectBench.ENGLISH_LEGACY
         "--lang=en" in args -> AutocorrectBench.ENGLISH
         "--lang=es" in args -> AutocorrectBench.SPANISH
@@ -1625,11 +1646,3 @@ fun main(args: Array<String>) {
         else -> args.firstOrNull { it.startsWith("--lang=") }?.removePrefix("--lang=")?.let { AutocorrectBench.ADDED[it] }
             ?: AutocorrectBench.FRENCH
     }
-    val profile = if (legacy) AutocorrectBench.withLegacyEngineBaseline(chosen) else chosen
-    val report = AutocorrectBench.run(root, profile)
-    println(report.render())
-    if ("--write-baseline" in args) {
-        AutocorrectBench.writeBaseline(root, report, profile)
-        println("Référence écrite dans ${profile.baselinePath}")
-    }
-}
