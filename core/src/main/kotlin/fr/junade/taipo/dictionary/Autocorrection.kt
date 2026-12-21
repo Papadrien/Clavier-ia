@@ -20,6 +20,7 @@ object Autocorrection {
      * [stats] (phase 6, debug seulement : null sinon) : reçoit les décisions et la durée du calcul, sans jamais changer le
      * résultat ni retenir de texte (voir [AutocorrectStats]).
      * [touches] : position des appuis du dernier mot dans leurs touches, si elle est connue (voir [TypedTouches]).
+     * [trace] (journal de frappe, debug) : reçoit l'origine de la décision (voir [DecisionTrace]) ; sans effet sur le résultat.
      */
     @Suppress("LongParameterList")
     fun correctedText(
@@ -33,11 +34,12 @@ object Autocorrection {
         stats: AutocorrectStats? = null,
         language: KeyboardLanguage = KeyboardLanguage.FR,
         touches: TypedTouches? = null,
+        trace: DecisionTrace? = null,
     ): String {
         val word = WordText.trailingWord(textBeforeCursor)
         if (word.isEmpty()) return textBeforeCursor
         val started = if (stats != null) System.nanoTime() else 0L
-        val trace = if (stats != null) DecisionTrace() else null
+        val trace = trace ?: if (stats != null) DecisionTrace() else null
         val habits = habitsFor(textBeforeCursor)
         // Une correction refusée deux fois est déjà écartée par le dictionnaire (voir [Dictionary.correctionFor]).
         // Mot précédent (point 1, bigrammes) : la bande de suggestions le passe aussi, pour montrer en gras ce qui sera appliqué.
@@ -76,6 +78,12 @@ object Autocorrection {
             while (common < limit && result[common] == textBeforeCursor[common]) common++
             val changed = HabitSignals.changedWord(textBeforeCursor, textBeforeCursor.length - common, result.substring(common))
             if (changed != null && habits?.isRefused(changed.first, changed.second) == true) refusedAtEnd = true else output = result
+        }
+        if (trace != null) {
+            trace.dictionaryFixed = dictionaryFix != null
+            trace.contextApplied = contextApplied
+            trace.phraseApplied = phraseApplied
+            trace.refusedAtEnd = refusedAtEnd
         }
         if (stats != null && trace != null) {
             stats.recordWord(trace, dictionaryFix != null, contextApplied, phraseApplied, refusedAtEnd, System.nanoTime() - started)

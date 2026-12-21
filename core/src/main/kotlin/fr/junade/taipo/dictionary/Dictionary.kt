@@ -426,7 +426,9 @@ class Dictionary private constructor(
         touches: TypedTouches?,
     ): String? {
         val correction = correctionWithoutNames(word, maxDistance, personalWords, habits, trace, previousWord, proposal, touches)
-        var result = properNameForm(word, correction, personalWords) ?: correction
+        val named = properNameForm(word, correction, personalWords)
+        if (named != null) trace?.nameForm = true
+        var result = named ?: correction
         // Point 4 : « … avec Kubernets » : un mot inconnu à majuscule juste après un autre mot est sans doute un nom propre ; il n'est
         // remplacé que par un nom connu (« Adrein » -> « Adrien »), jamais par un mot courant.
         if (result != null &&
@@ -438,6 +440,7 @@ class Dictionary private constructor(
         ) {
             proposal?.word = result
             result = null
+            trace?.capitalProtected = true
         }
         // Phase 5 : une correction annulée deux fois (voir [HabitContext.isRefused]) n'est plus proposée nulle part, ni à
         // l'espace ni dans la bande : celle-ci montre toujours ce que l'autocorrection applique.
@@ -467,6 +470,14 @@ class Dictionary private constructor(
         val candidate = habits.phraseCorrectionFor(word, known) ?: return null
         val stored = personalWords.firstOrNull { it.equals(candidate, ignoreCase = true) }
         return stored ?: applyOriginalCasing(word, candidate)
+    }
+
+    /** Nature du mot gagnant de la recherche, pour [DecisionTrace.winner]. */
+    private fun winnerOf(correction: String, personal: Map<String, String>): DecisionTrace.Winner = when {
+        ' ' in correction -> DecisionTrace.Winner.SEVERAL_WORDS
+        correction in personal -> DecisionTrace.Winner.PERSONAL
+        correction !in frequencies -> DecisionTrace.Winner.NAME
+        else -> DecisionTrace.Winner.WORD
     }
 
     /**
@@ -511,6 +522,13 @@ class Dictionary private constructor(
         return applyOriginalCasing(word, contraction)
     }
 
+    private fun shapeRule(word: String): DecisionTrace.Rule? = when {
+        word.length < MIN_WORD_LENGTH_FOR_CORRECTION -> DecisionTrace.Rule.TOO_SHORT
+        word.any { it.isDigit() } -> DecisionTrace.Rule.DIGITS
+        word.length > 1 && word.all { it.isUpperCase() } -> DecisionTrace.Rule.ACRONYM
+        else -> null
+    }
+
     @Suppress("LongParameterList")
     private fun correctionWithoutNames(
         word: String,
@@ -522,55 +540,55 @@ class Dictionary private constructor(
         proposal: Proposal? = null,
         touches: TypedTouches? = null,
     ): String? {
-        if (word.length < MIN_WORD_LENGTH_FOR_CORRECTION) return null
-        if (word.any { it.isDigit() }) return digitSlipCorrection(word)
-        if (word.length > 1 && word.all { it.isUpperCase() }) return null
+        // [trace] (debug) : chaque sortie note la règle qui a décidé ([DecisionTrace.Rule]), jamais le texte.
+        // Mot trop court, avec un chiffre (seul un chiffre tapé à la place d'une lettre voisine est corrigé) ou sigle.
+        shapeRule(word)?.let { return trace.decided(it, if (it == DecisionTrace.Rule.DIGITS) digitSlipCorrection(word) else null) }
 
         val lower = word.lowercase()
 
         // minuscule -> forme enregistrée par l'utilisateur
-        val personal = HashMap<String, String>(personalWords.size)
-        personalWords.forEach { personal[it.lowercase()] = it }
+        val personal = personalWords.associateByTo(HashMap(personalWords.size)) { it.lowercase() }
         // Mot personnel tapé en minuscules alors qu'il a été enregistré avec une majuscule (« brice » pour « Brice », « iphone »
         // pour « iPhone ») : la forme enregistrée s'applique, comme pour un prénom de la liste (« adrien » -> « Adrien »).
-        personal[lower]?.let { stored -> return stored.takeIf { word == lower && it != lower } }
+        personal[lower]?.let { stored -> return trace.decided(DecisionTrace.Rule.PERSONAL_WORD, stored.takeIf { word == lower && it != lower }) }
         // Point 4 : un mot inconnu que l'utilisateur a déjà gardé deux fois est un mot à lui (nom, argot, sigle) : plus de correction.
-        if (habits != null && lower !in frequencies && habits.isLearnedWord(lower)) return null
+        if (habits != null && lower !in frequencies && habits.isLearnedWord(lower)) return trace.decided(DecisionTrace.Rule.LEARNED_WORD, null)
         // « l'Taipo », « d'Adrien », « Taipo's » : le clavier voit un seul mot avec apostrophe.
-        if (isPersonalWithApostrophe(lower, personal)) return null
+        if (isPersonalWithApostrophe(lower, personal)) return trace.decided(DecisionTrace.Rule.PERSONAL_WORD, null)
 
-        if (lower in frequencies) return knownWordCorrection(word, lower, personal, previousWord)
+        if (lower in frequencies) return trace.decided(DecisionTrace.Rule.KNOWN_WORD, knownWordCorrection(word, lower, personal, previousWord))
 
         // Contraction écrite sans apostrophe, absente des listes (« thats » -> « that's », « theyre » -> « they're ») : avant les
         // flexions, car « thats » se lirait « that » + « s », un pluriel régulier.
-        contractionsWithoutApostrophe[lower]?.let { return applyOriginalCasing(word, it) }
+        contractionsWithoutApostrophe[lower]?.let { return trace.decided(DecisionTrace.Rule.CONTRACTION, applyOriginalCasing(word, it)) }
 
         // Pluriel, féminin ou conjugaison régulière d'un mot connu : correct, absent des listes.
-        if (isInflectedForm(lower)) return null
+        if (isInflectedForm(lower)) return trace.decided(DecisionTrace.Rule.INFLECTED_FORM, null)
 
         // Mot composé (allemand) : juste s'il se découpe en parties connues et n'est pas une faute de frappe d'un mot fréquent.
-        if (isCompoundForm(lower)) return null
+        if (isCompoundForm(lower)) return trace.decided(DecisionTrace.Rule.COMPOUND, null)
 
         // Élision (« t'inscrire », « l'ordinateur ») ou possessif anglais (« today's ») : seul le mot
         // collé à l'apostrophe est examiné, la partie élidée est conservée telle quelle. Sans cela, la
         // recherche par distance d'édition retirait « t' » (« t'inscrire » -> « inscrire »).
-        apostropheCorrection(word, lower, maxDistance, personalWords)?.let { return it.value }
+        apostropheCorrection(word, lower, maxDistance, personalWords)?.let { return trace.decided(DecisionTrace.Rule.APOSTROPHE, it.value) }
 
         // Accent oublié sur un mot personnel (« Nae » pour « Naé ») : la forme enregistrée est la
         // correction évidente, avant toute recherche par distance d'édition.
-        personalAccentRestoration(word, lower, personal)?.let { return it }
+        personalAccentRestoration(word, lower, personal)?.let { return trace.decided(DecisionTrace.Rule.PERSONAL_ACCENT, it) }
 
         // Apostrophe oubliée : correction directe, sans passer par la distance d'édition (où un mot
         // voisin plus fréquent, comme "est" pour "cest", l'emporterait à tort sur "c'est").
-        contractionsWithoutApostrophe[lower]?.let { return applyOriginalCasing(word, it) }
-        contractionsFolded[lower]?.let { return applyOriginalCasing(word, it) }
+        (contractionsWithoutApostrophe[lower] ?: contractionsFolded[lower])?.let {
+            return trace.decided(DecisionTrace.Rule.CONTRACTION, applyOriginalCasing(word, it))
+        }
 
         // Accent oublié : la forme accentuée (éventuellement fléchie) est la correction évidente.
-        accentRestoration(lower)?.let { return applyOriginalCasing(word, ligatureForms[it.word] ?: it.word) }
+        accentRestoration(lower)?.let { return trace.decided(DecisionTrace.Rule.ACCENT, applyOriginalCasing(word, ligatureForms[it.word] ?: it.word)) }
 
         // Apostrophe d'élision oubliée devant un mot connu (« tinquiete » -> « t'inquiète », « lorsquun » ->
         // « lorsqu'un »), avant la recherche par distance d'édition qui, sinon, retirerait la lettre élidée.
-        elisionRestoration(lower)?.let { return applyOriginalCasing(word, it) }
+        elisionRestoration(lower)?.let { return trace.decided(DecisionTrace.Rule.ELISION, applyOriginalCasing(word, it)) }
 
         val allowedDistance = minOf(maxDistance, maxDistanceForLength(lower.length))
         // Rien d'appris : aucun départage possible, on ne calcule rien (résultat identique à l'absence d'habitudes).
@@ -584,7 +602,7 @@ class Dictionary private constructor(
         // faute ; il passe alors devant un mot proposable plus éloigné (« dentaire », à deux fautes). Avant toute recherche, il
         // prenait la place de fautes de frappe de mots courants (banc d'autocorrection).
         val rare = if (contest.best == null || contest.bestDistance > 1) rareWords?.accentRestoration(lower, ::keepsTypedAccents) else null
-        if (rare != null) return applyOriginalCasing(word, rare)
+        if (rare != null) return trace.decided(DecisionTrace.Rule.RARE_ACCENT, applyOriginalCasing(word, rare))
         // Mot long sans aucun candidat à distance 2 ou moins : trois erreurs d'édition sont tentées (phase 3), sous réserve
         // d'une marge forte (voir [CorrectionConfidence]). Pas si l'appelant a volontairement limité la distance.
         if (needsThreeEditSearch(contest, lower, maxDistance)) {
@@ -594,14 +612,15 @@ class Dictionary private constructor(
 
         // Décision de déclenchement (phase 3) : le meilleur candidat ne s'applique que si sa marge sur le suivant atteint
         // le seuil de son type de faute. Une égalité stricte (marge nulle) ne corrige jamais.
-        val correction = contest.best ?: return null
+        val correction = contest.best ?: return trace.decided(DecisionTrace.Rule.NO_CANDIDATE, null)
+        trace?.recordWinner(contest.bestDistance, winnerOf(correction, personal))
         val stored = personal[correction]
         val display = if (stored != null && stored != stored.lowercase()) stored else applyOriginalCasing(word, correction)
         // Point 4 : un mot court à deux erreurs de tout mot connu est souvent un mot juste inconnu (nom, argot) ; on ne le remplace
         // que si le mot précédent soutient la correction. Il reste proposé dans la bande.
         if (blocksShortTwoEdits(contest, lower) && !contextSupports(previousWord, correction)) {
             proposal?.word = display
-            return null
+            return trace.decided(DecisionTrace.Rule.SHORT_TWO_EDITS, null)
         }
         val kind = confidence.kindOf(lower, correction, contest.bestDistance, contest.bestIsSwap, contest.bestCost)
         val margin = contest.margin()
@@ -611,6 +630,7 @@ class Dictionary private constructor(
             trace.kind = kind
             trace.margin = margin
             trace.accepted = accepted
+            trace.rule = if (accepted) DecisionTrace.Rule.SEARCH else DecisionTrace.Rule.LOW_MARGIN
         }
         if (!accepted) {
             // Pas assez sûr pour remplacer le mot à l'espace : proposé dans la bande, à toucher (voir [correctionOrProposalFor]).

@@ -24,6 +24,7 @@ import fr.junade.taipo.ai.RewriteEngine
 import fr.junade.taipo.ai.TranscriptionPromptPreferences
 import fr.junade.taipo.analytics.Analytics
 import fr.junade.taipo.analytics.AnalyticsEvents
+import fr.junade.taipo.diagnostic.TypingJournal
 import fr.junade.taipo.dictionary.PersonalDictionary
 import fr.junade.taipo.dictionary.PersonalDictionaryProvider
 import fr.junade.taipo.dictionary.SystemDictionaryWords
@@ -646,6 +647,7 @@ class TaipoIme : InputMethodService() {
             fieldType.autoCapitalizes && FieldType.requestsCapitalization(info?.inputType ?: 0),
         )
         suggestions.invalidate()
+        startJournalField(info)
         refreshSystemDictionaryIfNeeded()
         controller.setLanguage(languages.current())
         languages.track()
@@ -1137,6 +1139,26 @@ class TaipoIme : InputMethodService() {
         }
     }
 
+    /**
+     * Journal de frappe (debug, éteint par défaut) : le champ n'est noté que s'il permet l'apprentissage et l'autocorrection, n'est
+     * pas sensible et n'est pas un champ de Taipo (voir [TypingJournal]).
+     */
+    private fun startJournalField(info: EditorInfo?) {
+        if (!BuildConfig.DEBUG) return
+        val app = info?.packageName.orEmpty()
+        val ownApp = app == packageName
+        val allowed = suggestions.learningAllowed && !sensitiveField && autocorrectionAllowed() && !ownApp && app.isNotEmpty()
+        TypingJournal.startField(
+            this,
+            allowed,
+            app = app,
+            field = fieldType.name,
+            key = "$app|${info?.fieldId}|${info?.fieldName}|${info?.inputType}",
+            ownApp = ownApp,
+        )
+        correctionBar.journalButtons.forEach { it.visible = TypingJournal.enabled(this) }
+    }
+
     private fun onWordSuggestionTapped(suggestion: WordSuggestion) {
         if (prompt.active) {
             promptKeys.onWordSuggestionTapped(suggestion)
@@ -1194,7 +1216,7 @@ class TaipoIme : InputMethodService() {
         }
         ic.endBatchEdit()
         // Mot corrigé pendant la dictée : le curseur retourne où elle en était, la suite s'écrit au bout du texte.
-        if (isRecording) voice.onWordReplaced(cursorBefore, lengthDelta)
+        if (isRecording) voice.onWordReplaced(cursorBefore, lengthDelta) else suggestions.journalPicked(before, typedBefore, typed, suggestion)
 
         autocorrections.pending = if (suggestion.replacesOnSpace) {
             suggestions.recordCorrection(typed, suggestion.text)

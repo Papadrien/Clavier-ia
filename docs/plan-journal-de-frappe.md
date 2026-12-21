@@ -1,6 +1,6 @@
 # Plan : journal de frappe (build debug seulement)
 
-Rédigé le 21/12/2026, à valider avant de coder.
+Rédigé le 21/12/2026, validé, puis codé le même jour (étapes 1 à 4). Reste l'étape 5 : l'usage quelques jours.
 
 ## But
 
@@ -122,7 +122,33 @@ la justesse du classement automatique.
 
 Chaque étape se termine par `qualityCheck`, les tests et la compilation Android de la CI, puis une PR vers `develop`.
 
+## Mode d'emploi
+
+1. Installer le build debug, ouvrir l'application, section **Debug** en bas de l'accueil, **Journal de frappe**, allumer
+   « Noter la frappe ». Le bouton « bug » apparaît dans la barre du clavier au champ suivant.
+2. Taper normalement. Le bouton « bug » ouvre la fenêtre de note sur un des 5 derniers mots du champ.
+3. Même écran : **Partager le journal** (un seul fichier `typing-journal.jsonl`, tous les jours mis bout à bout), ou **Effacer**.
+4. Sur PC, avec le banc compilé (voir docs/autocorrection-bench.md, ajouter `core/src/test/kotlin/fr/junade/taipo/bench/JournalAnalysis.kt`
+   à la commande `kotlinc`) :
+   `java -cp bench.jar fr.junade.taipo.bench.JournalAnalysis typing-journal.jsonl [--no-replay] [--cases=cas.tsv] [--engine=legacy]`.
+   Le fichier du journal reste hors du dépôt.
+
+Ce qui est noté en plus du plan : `rowHeight` (hauteur d'une rangée, pour rejouer les appuis) et, dans `origin`, la règle exacte
+(`rule`, voir `DecisionTrace.Rule`), le chemin, le type de faute, le nombre de fautes, le gagnant (mot, mot personnel, nom, plusieurs
+mots), la marge, et les corrections qu'aurait faites le dictionnaire sans habitudes (`withoutHabits`), sans mot précédent
+(`withoutPrevious`) ou sans position des appuis (`withoutTouches`), texte vide pour « aucune ». Le glissé n'est pas noté : seul un mot
+tapé lettre à lettre, fini par une touche ou par la bande, passe par l'autocorrection.
+
+Limites connues : un mot dont la correction de contexte change le mot d'avant décale le repère du mot suivant (sa suite « modifié »
+peut manquer) ; un mot effacé puis retapé plus de deux minutes après n'est plus rattaché au premier.
+
 ## Fichiers à retirer quand le journal ne sert plus
 
-À compléter pendant le développement : paquet `fr.junade.taipo.journal`, activité de commentaire et sa déclaration dans le manifeste,
-icône « bug », section de l'écran Debug, appels dans `SuggestionController`.
+- `core` : paquet `fr.junade.taipo.journal` (et ses tests), `bench/JournalAnalysis.kt`, `TypedTouches.allOffsets`. `DecisionTrace`
+  peut garder ses règles (les compteurs de debug de la phase 6 s'en servent).
+- `app` : `diagnostic/TypingJournal.kt`, `diagnostic/TypingJournalActivity.kt`, `diagnostic/JournalNoteActivity.kt` et leurs
+  déclarations dans le manifeste ; `JournalBarButton` (`BarUtilityButtons.kt`), ses appels dans `CorrectionBarView`,
+  `ImeViewComposer` et `TaipoIme` (`startJournalField`, `journalPicked`) ; `journalWord` / `journalPicked` et le `DecisionTrace` de
+  `autocorrectionFor` dans `SuggestionController` ; l'icône `ic_bug.xml` ; les textes `journal_*` et `home_debug_journal`, les
+  identifiants `journal_*` (`ids.xml`), le bouton `button_debug_journal` de l'accueil, l'entrée `typing_journal_export` de
+  `file_paths.xml`.
