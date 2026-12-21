@@ -4,4 +4,8 @@
     <cache-path
         name="shared_screenshots"
         path="shared_screenshots/" />
+    <!-- Journal de frappe (build debug) : copie partagée depuis l'écran Debug (TypingJournal.export). -->
+    <cache-path
+        name="typing_journal_export"
+        path="typing-journal-export/" />
 </paths>

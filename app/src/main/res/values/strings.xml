@@ -922,4 +922,29 @@
     <string name="personal_dictionary_blocked_title">Blocked words</string>
     <string name="personal_dictionary_unblock">Unblock</string>
     <string name="personal_dictionary_unblocked">Words unblocked: they can be suggested again.</string>
+
+    <!-- Journal de frappe (build debug seulement, docs/plan-journal-de-frappe.md) : jamais traduit. -->
+    <string name="journal_button_description" translatable="false">Noter un mot (journal de frappe)</string>
+    <string name="journal_note_title" translatable="false">Journal de frappe : note</string>
+    <string name="journal_note_no_word" translatable="false">Aucun mot noté dans ce champ pour le moment.</string>
+    <string name="journal_note_word_changed" translatable="false">%1$s → %2$s</string>
+    <string name="journal_note_good" translatable="false">Bonne correction</string>
+    <string name="journal_note_bad" translatable="false">Mauvaise correction</string>
+    <string name="journal_note_missed" translatable="false">Faute pas corrigée</string>
+    <string name="journal_note_nothing" translatable="false">Rien à dire</string>
+    <string name="journal_note_other" translatable="false">Autre</string>
+    <string name="journal_note_comment_hint" translatable="false">Commentaire (facultatif)</string>
+    <string name="journal_note_cancel" translatable="false">Annuler</string>
+    <string name="journal_note_save" translatable="false">Enregistrer</string>
+    <string name="journal_note_choose" translatable="false">Choisis une réponse ou écris un commentaire.</string>
+    <string name="journal_note_saved" translatable="false">Note ajoutée au journal.</string>
+    <string name="home_debug_journal" translatable="false">Journal de frappe</string>
+    <string name="journal_title" translatable="false">Journal de frappe</string>
+    <string name="journal_explanation" translatable="false">Note chaque mot tapé, ce que l\'autocorrection en a fait et pourquoi, et ce que tu en as fait ensuite. Le bouton « bug » de la barre ajoute une note sur un des derniers mots. Jamais dans les champs de mot de passe, la navigation privée, les champs d\'adresse, de nombre ou de téléphone, ni dans Taipo. Fichier privé sur le téléphone (20 Mo au plus), jamais envoyé : à partager toi-même.</string>
+    <string name="journal_switch" translatable="false">Noter la frappe</string>
+    <string name="journal_status" translatable="false">%1$d lignes, %2$d fichier(s), %3$s</string>
+    <string name="journal_share" translatable="false">Partager le journal</string>
+    <string name="journal_clear" translatable="false">Effacer le journal</string>
+    <string name="journal_cleared" translatable="false">Journal effacé.</string>
+    <string name="journal_empty" translatable="false">Le journal est vide.</string>
 </resources>

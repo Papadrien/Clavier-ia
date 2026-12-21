@@ -10,4 +10,9 @@
     <item name="clipboard_label_input" type="id" />
     <!-- Animation « store » en cours sur un panneau (PanelShade). -->
     <item name="tag_panel_shade" type="id" />
+    <!-- Journal de frappe (build debug) : fenêtre de note (JournalNoteActivity), identifiants stables pour garder l'état. -->
+    <item name="journal_note_words" type="id" />
+    <item name="journal_note_labels" type="id" />
+    <item name="journal_note_comment" type="id" />
+    <item name="journal_switch" type="id" />
 </resources>
