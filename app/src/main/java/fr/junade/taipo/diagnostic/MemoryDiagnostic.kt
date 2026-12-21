@@ -159,7 +159,10 @@ class MemoryDiagnostic(private val context: Context) {
                 return Samples(
                     typos = typos,
                     twoFaults = typos.map { it.dropLast(1) },
-                    glued = common.indices.map { common[it] + common[(it + GLUE_STEP) % common.size] },
+                    // Espace oubliée, ou ratée sur une lettre voisine de la barre (n, v) : un mot sur trois chacune.
+                    glued = common.indices.map {
+                        common[it] + GLUE_JOINERS[it % GLUE_JOINERS.size] + common[(it + GLUE_STEP) % common.size]
+                    },
                     prefixes = typos.map { it.take(PREFIX_LENGTH) },
                 )
             }
@@ -199,6 +202,7 @@ class MemoryDiagnostic(private val context: Context) {
         const val MIN_TYPO_LENGTH = 5
         const val PREFIX_LENGTH = 3
         const val GLUE_STEP = 7
+        val GLUE_JOINERS = listOf("", "n", "v")
         const val TIMED_ROUNDS = 3
         const val GC_PASSES = 3
         const val GC_PAUSE_MS = 150L
