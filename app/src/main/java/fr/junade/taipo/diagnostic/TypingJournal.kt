@@ -58,7 +58,7 @@ object TypingJournal {
 
     /** Champ en cours (application, type), s'il est permis et que le journal est actif ; null sinon (rien n'est noté). */
     @Volatile
-    private var field: Pair<String, String>? = null
+    private var currentField: Pair<String, String>? = null
 
     private var fieldKey: String? = null
 
@@ -75,11 +75,11 @@ object TypingJournal {
         if (!BuildConfig.DEBUG) return
         context(context).getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, value).apply()
         enabledCache = value
-        if (!value) field = null
+        if (!value) currentField = null
     }
 
     /** Vrai si le mot en cours est à noter. */
-    val active: Boolean get() = field != null
+    val active: Boolean get() = currentField != null
 
     /**
      * Nouveau champ de l'application [app], de type [field] : [allowed] dit s'il peut être noté (voir la règle en tête). [key]
@@ -89,7 +89,7 @@ object TypingJournal {
      */
     @Suppress("LongParameterList")
     fun startField(context: Context, allowed: Boolean, app: String, field: String, key: String, ownApp: Boolean) {
-        this.field = if (allowed && enabled(context)) app to field else null
+        currentField = if (allowed && enabled(context)) app to field else null
         if (ownApp || key == fieldKey) return
         fieldKey = key
         if (enabled(context)) executor.execute { session.clear() }
@@ -115,7 +115,6 @@ object TypingJournal {
 
     /** [picked] a été touché dans la bande à la place de [typed] (voir [JournalSession.picked]). */
     @Suppress("LongParameterList")
-    @Suppress("LongParameterList")
     fun picked(language: String, before: String, typed: String, picked: String, kind: String, strip: List<String>, touches: TypedTouches?) {
         val current = journalField(language) ?: return
         val time = System.currentTimeMillis()
@@ -124,7 +123,7 @@ object TypingJournal {
 
     /** La correction de [original] en [corrected] vient d'être annulée. */
     fun undone(original: String, corrected: String) {
-        if (field == null) return
+        if (currentField == null) return
         val time = System.currentTimeMillis()
         post { session.undone(time, original, corrected) }
     }
@@ -146,7 +145,7 @@ object TypingJournal {
         return session.recent()
     }
 
-    private fun journalField(language: String): JournalField? = field?.let { (app, type) -> JournalField(language, app, type) }
+    private fun journalField(language: String): JournalField? = currentField?.let { (app, type) -> JournalField(language, app, type) }
 
     // Outil de debug : une erreur, quelle qu'elle soit, ne doit jamais faire tomber le clavier.
     @Suppress("TooGenericExceptionCaught")
