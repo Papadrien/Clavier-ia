@@ -46,6 +46,29 @@ Une ligne JSON par événement (format JSON Lines), un fichier par jour.
 - `correction` : ce que l'autocorrection a mis à la place (absent si rien), et sa marge de confiance ;
 - `ending` : ce qui a fini le mot (espace, ponctuation, mot pris dans la bande).
 
+**Origine de la décision** (dans la ligne « mot », ajouté le 21/12/2026 à la demande de l'utilisateur) : pourquoi le mot a été
+corrigé, ou pourquoi il ne l'a pas été. La plupart de ces chemins existent déjà dans le moteur ; `DecisionTrace` (les compteurs debug
+de la phase 6) en note une partie, il sera complété.
+
+- `source`, qui a corrigé :
+  - **dictionnaire, règle directe** : accent oublié (mot courant, mot rare ou mot personnel), apostrophe ou élision oubliée,
+    contraction (« cest », « thats »), ligature, casse d'un mot personnel ou d'un prénom, chiffre tapé à la place d'une lettre ;
+  - **dictionnaire, recherche** : type de faute (touche voisine, inversion, lettre oubliée ou en trop…), nombre de fautes (une, deux,
+    trois), marge sur le second, mot gagnant (mot de la liste, mot personnel, prénom, ou plusieurs mots : espace oubliée ou ratée) ;
+  - **correction de contexte** (« a » -> « à », accords en français) : sur le dernier mot ou sur le mot d'avant ;
+  - **tournure habituelle** : le mot était juste, mais les habitudes mettent un autre mot à cet endroit.
+- `influence`, ce qui a fait pencher une correction de recherche, en refaisant le calcul sans l'élément (seulement quand le journal
+  est actif, donc sans effet sur le clavier normal) :
+  - **habitudes** : le gagnant change sans elles, et lequel des trois signaux a joué (paire déjà acceptée, mot qui suit souvent le
+    précédent, mot souvent tapé) ;
+  - **mot précédent** (bigrammes) : le gagnant change sans lui ;
+  - **position des appuis** : le gagnant change sans elle.
+- `notCorrected`, pourquoi rien n'a été changé : mot connu, mot personnel, mot appris (gardé deux fois), aucun candidat, marge trop
+  faible (le candidat est alors en gras dans la bande), mot court à deux fautes bloqué, correction refusée car annulée deux fois.
+
+Le rejeu sur PC (étape 4) recalcule ces mêmes champs : on voit alors ce qu'un réglage change à l'origine des décisions, pas seulement
+au résultat.
+
 **Ligne « suite »**, écrite quand on apprend ce que l'utilisateur a fait de ce mot (référence `id`) :
 
 - `undone` : correction annulée (retour arrière juste après) ;
@@ -85,7 +108,8 @@ la justesse du classement automatique.
 ## Étapes
 
 1. **Cœur, en Kotlin pur (`:core`)** : le modèle des lignes, l'écriture JSON, le suivi des 5 derniers mots (« suite »), le
-   classement. Tests JVM.
+   classement, l'origine des décisions (`DecisionTrace` complété, calcul refait sans habitudes, sans mot précédent, sans position
+   des appuis). Tests JVM, dont un qui vérifie que la trace ne change jamais le résultat.
 2. **Branchement dans le clavier (`:app`)** : appels dans `SuggestionController` (mot fini, correction appliquée, annulée, mot de la
    bande, retour dans un mot) ; écriture du fichier hors du thread principal ; interrupteur, « Partager » et « Effacer » dans l'écran
    Debug.
