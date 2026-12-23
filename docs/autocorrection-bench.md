@@ -1283,3 +1283,19 @@ Le corpus du banc colle aussi des mots de 3 lettres (« the », « and »), que 
 anglais. Les autres cas ne changent pas. Sur ce PC, le rapport avec le Pixel 9 était d'environ 2,2 : attendu sur Pixel 9 autour de 4 ms
 pour les mots collés de l'écran Diagnostic, à confirmer. Ce qui reste : la recherche des coupures (environ 12 parcours de l'arbre par
 mot collé, 0,07 ms chacun sur PC) et le premier parcours à deux fautes d'un mot long.
+
+## Journal de frappe : corrections du 23/12/2026
+
+Corrections tirées de trois jours de journal de frappe (détail : `docs/plan-journal-de-frappe.md`, « Premier bilan ») : a/à après un
+infinitif ou un nom pluriel, accent choisi par le mot précédent, bonus du mot personnel limité à une faute, mots anglais courants
+gardés dans les autres langues (`assets/dictionaries/english-words.txt`), mots rares parasites (« lez », français), apostrophe à la
+place de « n » (français), espace à la place d'une lettre (« la gues » -> « langues »). Six cas a/à ajoutés à `context-cases.tsv`.
+Références des 15 langues régénérées.
+
+- Aucune phrase juste changée, aucun cas de contexte devenu faux, dans aucune langue.
+- Mots justes inconnus remplacés (`inconnus.*.faux`) : nettement moins partout (français 76,67 -> 70,67 et 66,00 -> 62,33 ; danois
+  78,67 -> 64,33 ; suédois 74,33 -> 64,00), surtout grâce aux mots anglais gardés.
+- Reculs, tous sous 1,5 point : fautes de frappe tombant sur un mot anglais, désormais gardé (`typos.*.oubli` et `inversion` : -0,1 à
+  -0,7, le plus fort en portugais, 98,4 -> 97,7) ; rattrapage par la bande (`bande.fautes.rattrapage.ok`) : jusqu'à -1,5 en danois.
+- Français : `typos.courants.oubli` 79,7 -> 79,4, `typos.varies.oubli` 78,7 -> 78,5, `accentfaute.varies` 74,2 -> 74,0 ; rattrapage par
+  la bande en hausse (46,86 -> 47,14).

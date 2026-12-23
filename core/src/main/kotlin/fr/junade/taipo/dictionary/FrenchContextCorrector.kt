@@ -168,6 +168,8 @@ object FrenchContextCorrector {
         if (previous == null) return null
         // « vis a vis » : « vis-à-vis ».
         if (next != null && previous.core == "vis" && next.core == "vis") return grave
+        // Journal de frappe (23/12/2026) : mots après lesquels le verbe avoir est impossible, sans attendre le mot suivant.
+        if (excludesAvoirAfter(tokens, index, previous, frequencyOf)) return grave
         // Après être (éventuellement suivi d'un adverbe) : « je suis a la mairie », « c'est a toi », « t'es pas a la
         // maison ». Deux verbes conjugués ne se suivent pas : ce « a » ne peut pas être le verbe avoir.
         if (isAfterBe(tokens, index)) return grave
@@ -193,6 +195,31 @@ object FrenchContextCorrector {
             null
         }
     }
+
+    /**
+     * Le verbe avoir ne peut pas suivre tokens[index - 1] ([previous]) : un infinitif (« mettre a jour », « m'aider a »), un impératif
+     * suivi de son pronom (« aide-moi a »), un nom au pluriel derrière son déterminant (« les tags a copier » : le verbe serait
+     * « ont »), ou un mot de [NOUNS_BEFORE_A] sans déterminant (« fais attention a », « en haut a gauche »). Un déterminant
+     * devant un infinitif ou un de ces mots en fait un nom, sujet possible de « a » (« le dîner a été », « la réponse a changé »).
+     */
+    private fun excludesAvoirAfter(tokens: List<Token>, index: Int, previous: Token, frequencyOf: (String) -> Long): Boolean {
+        if (!previous.isPlain) return false
+        val beforePrevious = if (index >= 2 && !tokens[index - 2].endsSentence) tokens[index - 2] else null
+        val before = beforePrevious?.core
+        val determined = before != null && before in DETERMINERS
+        return when {
+            IMPERATIVE_PRONOUNS.any { previous.core.endsWith(it) } -> true
+            // « la mettre a jour » : « le », « la », « les » devant un infinitif sont des pronoms, sauf devant un nom (« le dîner a »).
+            previous.head.length >= 4 && isInfinitive(previous.head, frequencyOf) ->
+                !determined || (before in OBJECT_PRONOUNS && previous.head !in NOUN_INFINITIVES)
+            determined -> previous.core.length > 2 && previous.core.last() in "sx" && before in PLURAL_DETERMINERS
+            else -> previous.head in NOUNS_BEFORE_A
+        }
+    }
+
+    /** [word] est un infinitif connu : en -er ou -ir dont le participe existe, ou un infinitif irrégulier (« mettre », « faire »). */
+    private fun isInfinitive(word: String, frequencyOf: (String) -> Long): Boolean =
+        word in IRREGULAR_PARTICIPLES || ((word.endsWith("er") || word.endsWith("ir")) && participleOf(word, frequencyOf) != null)
 
     /** « a quelle heure », « a peu près » : [token] est « a » et [second], [third] complètent la locution. */
     private fun graveBeforePhrase(token: Token, second: Token, third: Token): String? {
@@ -496,7 +523,37 @@ object FrenchContextCorrector {
     private val WORDS_BEFORE_A = setOf("grâce", "quant", "face", "rendez-vous")
 
     /** Mots qui ne peuvent pas suivre le verbe avoir : « a côté », « a cause de », « a partir de », « a gauche »... */
-    private val ALWAYS_AFTER_A = setOf("côté", "cause", "propos", "partir", "travers", "présent", "gauche", "droite")
+    private val ALWAYS_AFTER_A = setOf("côté", "cause", "propos", "partir", "travers", "présent", "gauche", "droite", "jour", "nouveau", "peine")
+
+    /** Déterminants : le mot qui les suit est un nom (ou un adjectif), sujet possible du verbe avoir. */
+    private val DETERMINERS = setOf(
+        "le", "la", "les", "un", "une", "des", "du", "au", "aux", "ce", "cet", "cette", "ces", "mon", "ton", "son", "ma", "ta", "sa",
+        "mes", "tes", "ses", "notre", "votre", "leur", "nos", "vos", "leurs", "quelques", "plusieurs", "certains", "certaines",
+    )
+
+    /** « le », « la », « les » devant un infinitif : pronoms compléments (« la mettre a jour »). */
+    private val OBJECT_PRONOUNS = setOf("le", "la", "les")
+
+    /** Infinitifs employés comme noms (« le dîner a été servi ») : sujets possibles du verbe avoir. */
+    private val NOUN_INFINITIVES = setOf(
+        "dîner", "déjeuner", "souper", "goûter", "pouvoir", "devoir", "savoir", "sourire", "rire", "avenir", "coucher", "lever",
+        "manger", "boire", "être", "avoir", "vivre", "plaisir", "loisir", "désir", "souvenir",
+    )
+
+    /** Déterminants pluriels : « les tags a copier », le verbe avoir serait « ont ». */
+    private val PLURAL_DETERMINERS = setOf(
+        "les", "des", "aux", "ces", "mes", "tes", "ses", "nos", "vos", "leurs", "quelques", "plusieurs", "certains", "certaines",
+    )
+
+    /** Pronoms d'un impératif (« aide-moi », « donne-lui ») : le verbe avoir ne peut pas suivre. */
+    private val IMPERATIVE_PRONOUNS = listOf("-moi", "-toi", "-lui", "-nous", "-vous", "-leur", "-le", "-la", "-les")
+
+    /** Noms et adjectifs qui appellent « à » quand aucun déterminant ne les précède : « fais attention a », « prêt a partir ». */
+    private val NOUNS_BEFORE_A = setOf(
+        "attention", "réponse", "suite", "haut", "bas", "prêt", "prête", "prêts", "prêtes", "dédié", "dédiée", "dédiés", "dédiées",
+        "destiné", "destinée", "destinés", "destinées", "lié", "liée", "liés", "liées", "identique", "similaire", "conforme",
+        "relatif", "relative", "relatifs", "relatives", "supérieur", "supérieure", "inférieur", "inférieure", "accès", "rapport",
+    )
 
     /** Locutions de trois mots où « a » est toujours « à » : « à quelle heure », « à quel moment », « à peu près ». */
     private val A_PHRASES = setOf(

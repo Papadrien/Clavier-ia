@@ -35,6 +35,27 @@ object Autocorrection {
         language: KeyboardLanguage = KeyboardLanguage.FR,
         touches: TypedTouches? = null,
         trace: DecisionTrace? = null,
+    ): String =
+        // Espace tapée à la place d'une lettre (« la gues » -> « langues ») : les deux morceaux sont recollés, rien d'autre.
+        joinedText(textBeforeCursor, WordText.trailingWord(textBeforeCursor), allowRetro, dictionary, personalWords, trace)
+            ?: correctedWord(
+                textBeforeCursor, textMayBeTruncated, allowRetro, dictionary, personalWords, contextual, habitsFor, stats, language, touches, trace,
+            )
+
+    /** [correctedText] sans le recollage de deux morceaux : correction du dernier mot, puis contexte, puis tournure habituelle. */
+    @Suppress("LongParameterList")
+    private fun correctedWord(
+        textBeforeCursor: String,
+        textMayBeTruncated: Boolean,
+        allowRetro: Boolean,
+        dictionary: Dictionary,
+        personalWords: Collection<String>,
+        contextual: Boolean,
+        habitsFor: (String) -> HabitContext?,
+        stats: AutocorrectStats?,
+        language: KeyboardLanguage,
+        touches: TypedTouches?,
+        trace: DecisionTrace?,
     ): String {
         val word = WordText.trailingWord(textBeforeCursor)
         if (word.isEmpty()) return textBeforeCursor
@@ -89,5 +110,31 @@ object Autocorrection {
             stats.recordWord(trace, dictionaryFix != null, contextApplied, phraseApplied, refusedAtEnd, System.nanoTime() - started)
         }
         return output
+    }
+
+    /**
+     * [textBeforeCursor] avec « mot espace [word] » recollé en un seul mot (voir [Dictionary.spaceSlipJoin]), ou null. [trace] (journal
+     * de frappe) note la règle [DecisionTrace.Rule.JOINED_WORDS].
+     */
+    @Suppress("LongParameterList")
+    internal fun joinedText(
+        textBeforeCursor: String,
+        word: String,
+        allowRetro: Boolean,
+        dictionary: Dictionary,
+        personalWords: Collection<String>,
+        trace: DecisionTrace? = null,
+    ): String? {
+        if (!allowRetro || word.isEmpty()) return null
+        val before = textBeforeCursor.dropLast(word.length)
+        if (!before.endsWith(' ') || before.endsWith("  ")) return null
+        val previous = WordText.trailingWord(before.dropLast(1))
+        if (previous.isEmpty()) return null
+        val joined = dictionary.spaceSlipJoin(previous, word, personalWords) ?: return null
+        if (trace != null) {
+            trace.decided(DecisionTrace.Rule.JOINED_WORDS, joined)
+            trace.dictionaryFixed = true
+        }
+        return before.dropLast(previous.length + 1) + joined
     }
 }

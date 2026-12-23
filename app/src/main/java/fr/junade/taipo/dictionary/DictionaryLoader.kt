@@ -122,6 +122,7 @@ object DictionaryLoader {
                 confidence = confidenceOf(language),
                 accentPolicy = accentPolicyOf(language),
                 search = searchOf(context, language),
+                foreignWords = englishWordsFor(context, language),
             ).also {
                 it.warmSearchIndex()
                 it.warmUp()
@@ -266,6 +267,7 @@ object DictionaryLoader {
                 accentPolicy = accentPolicyOf(language),
                 ngrams = ngrams,
                 search = searchOf(context, language),
+                foreignWords = phase(timings, "mots anglais") { englishWordsFor(context, language) },
             )
         }
         // Arbre du nouveau moteur de recherche construit ici, hors du thread principal (étape 6 du plan du 18/12/2026).
@@ -273,6 +275,20 @@ object DictionaryLoader {
         // Première correction et première bande préparées ici aussi (index paresseux, compilation du code).
         phase(timings, "préchauffage") { dictionary.warmUp() }
         return dictionary
+    }
+
+    /**
+     * Mots anglais courants gardés tels quels dans les autres langues (`assets/dictionaries/english-words.txt`, voir
+     * tools/english-words/build.sh) ; aucun pour l'anglais, ou si le fichier est illisible.
+     */
+    private fun englishWordsFor(context: Context, language: KeyboardLanguage): Map<String, Long> {
+        if (language == KeyboardLanguage.EN) return emptyMap()
+        return try {
+            Dictionary.parseFrequencyBytes(context.assets.open(ENGLISH_WORDS_ASSET).use { it.readBytes() })
+        } catch (e: java.io.IOException) {
+            AppLog.w(TAG, "mots anglais illisibles : aucun gardé tel quel", e)
+            emptyMap()
+        }
     }
 
     /**
@@ -369,4 +385,7 @@ object DictionaryLoader {
     /** Estimation de la taille de la table : environ 35 octets de fichier par mot gardé (liste française, seuil 5). */
     private const val BYTES_PER_KEPT_ENTRY = 35L
     private const val STARTER_ENTRIES = 40_000
+
+    /** Mots anglais courants gardés dans les autres langues (voir [englishWordsFor]). */
+    private const val ENGLISH_WORDS_ASSET = "dictionaries/english-words.txt"
 }

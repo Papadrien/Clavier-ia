@@ -142,6 +142,32 @@ tapé lettre à lettre, fini par une touche ou par la bande, passe par l'autocor
 Limites connues : un mot dont la correction de contexte change le mot d'avant décale le repère du mot suivant (sa suite « modifié »
 peut manquer) ; un mot effacé puis retapé plus de deux minutes après n'est plus rattaché au premier.
 
+## Premier bilan : trois jours de frappe (23/12/2026)
+
+3 316 mots, tous en français : 21,6 % de bonnes corrections, 1 % de mauvaises, 6,1 % de fautes ratées. Corrections faites
+(tests : `JournalFindingsTest`, banc : six cas a/à ajoutés à `context-cases.tsv`) :
+
+1. **a / à** (environ 40 cas, français) : `FrenchContextCorrector.excludesAvoirAfter`. « à » après un infinitif (« mettre a jour »,
+   sauf après un déterminant : « le dîner a été »), après un nom au pluriel derrière son déterminant (« les tags a copier »), après un
+   impératif et son pronom (« aide-moi a »), après « attention », « réponse », « prêt », « dédié », « rapport »..., et devant « jour »,
+   « nouveau », « peine ».
+2. **Accent choisi par le mot précédent** (bigrammes) : « en prive » -> « en privé », vers une forme plus courante que le mot tapé
+   seulement (« A cause » reste « À cause »). Le mot inconnu sans accent prend la forme que le mot précédent attend.
+3. **Mot personnel à deux fautes** (toutes les langues) : son bonus ne vaut plus qu'à une faute (« metrre » donnait « Merge »).
+4. **Mots anglais courants** (toutes les langues sauf l'anglais) : `assets/dictionaries/english-words.txt` (tiré de `en.txt`,
+   `tools/english-words/build.sh`). « release », « born », « skill », « timer » restent ; « credit » -> « crédit », « come » ->
+   « comme », « fotos » -> « foto's » (néerlandais) se corrigent toujours.
+5. **Mots rares parasites** (français seulement, `CorrectionConfidence.fixesRareNeighbours`) : « lez » -> « les », « masi » ->
+   « mais » ; en anglais, de vrais mots rares (« ewe », « jut ») auraient été touchés.
+6. **Apostrophe à la place de « n »** (français seulement, `apostropheSlips`) : « da's » -> « dans », « c'esr » -> « c'est ».
+7. **Espace à la place d'une lettre** (toutes les langues) : `Autocorrection.joinedText`, « la gues » -> « langues ». Seulement si le
+   mot d'avant n'a pas déjà été corrigé à son espace (« dern iere » : « dern » est devenu « dren » avant).
+8. **Rejeu** (`JournalAnalysis`) : passe par `Autocorrection.correctedText` (contexte, mots personnels du journal) et compare le dernier
+   mot. Il ne voit qu'un mot avant : « il a mange » ou « A envisager » y paraissent encore faux.
+
+Non corrigés : « faite » / « faire », « me » / « le » (fautes sur des mots justes), « todo » (devient « toro »), « je ne declare »
+(« déclaré »).
+
 ## Fichiers à retirer quand le journal ne sert plus
 
 - `core` : paquet `fr.junade.taipo.journal` (et ses tests), `bench/JournalAnalysis.kt`, `TypedTouches.allOffsets`. `DecisionTrace`
