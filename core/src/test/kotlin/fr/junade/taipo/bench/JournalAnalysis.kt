@@ -1,5 +1,8 @@
 package fr.junade.taipo.bench
 
+import fr.junade.taipo.KeyboardLanguage
+import fr.junade.taipo.dictionary.Autocorrection
+import fr.junade.taipo.dictionary.DecisionTrace
 import fr.junade.taipo.dictionary.Dictionary
 import fr.junade.taipo.dictionary.TypedTouches
 import fr.junade.taipo.journal.ClassifiedWord
@@ -97,27 +100,59 @@ object JournalAnalysis {
             .forEach { appendLine("  %4d  %s".format(it.value, it.key)) }
     }
 
-    /** Résultat du rejeu d'un mot : ce que le moteur actuel en fait, et s'il donne le mot voulu (le mot final). */
+    /**
+     * Résultat du rejeu d'un mot : ce que le moteur actuel en fait, et s'il donne le mot voulu (le mot final). Seul le dernier mot compte
+     * des deux côtés : une coupure (« mebreponds » -> « me réponds ») ou un trait d'union (« Donne-moi ») laisse le mot voulu à la fin.
+     */
     class Replay(val word: ClassifiedWord, val now: String) {
         val before: String get() = word.word.result
         val wanted: String get() = word.final
-        val wasRight: Boolean get() = before == wanted
-        val isRight: Boolean get() = now == wanted
+        val wasRight: Boolean get() = lastWord(before) == lastWord(wanted)
+        val isRight: Boolean get() = lastWord(now) == lastWord(wanted)
+
+        private fun lastWord(text: String): String = text.substringAfterLast(' ').substringAfterLast('-')
     }
 
-    /** Rejoue les mots finis au clavier de [words] dans [dictionary]. */
-    fun replay(dictionary: Dictionary, words: List<ClassifiedWord>): List<Replay> = words
-        .filter { it.word.ending == WordEnding.KEY && !it.word.gesture }
-        .map { classified ->
-            val line = classified.word
-            val touches = touchesOf(line)
-            val now = dictionary.correctionFor(line.typed, previousWord = line.previous, touches = touches)?.takeIf { it != line.typed }
-            Replay(classified, now ?: line.typed)
+    /**
+     * Rejoue les mots finis au clavier de [words] dans [dictionary], comme au clavier ([Autocorrection.correctedText] : contexte
+     * compris, après le mot précédent). Dictionnaire personnel : les mots que le journal a vus gagner comme mots personnels.
+     */
+    fun replay(dictionary: Dictionary, words: List<ClassifiedWord>, language: KeyboardLanguage = KeyboardLanguage.FR): List<Replay> {
+        val personal = personalWordsOf(words)
+        return words
+            .filter { it.word.ending == WordEnding.KEY && !it.word.gesture }
+            .map { classified ->
+                val line = classified.word
+                val prefix = line.previous?.let { "$it " }.orEmpty()
+                val output = Autocorrection.correctedText(
+                    prefix + line.typed,
+                    textMayBeTruncated = true,
+                    allowRetro = true,
+                    dictionary = dictionary,
+                    personalWords = personal,
+                    contextual = language == KeyboardLanguage.FR || language == KeyboardLanguage.EN,
+                    habitsFor = { null },
+                    language = language,
+                    touches = touchesOf(line),
+                )
+                Replay(classified, if (output.startsWith(prefix)) output.substring(prefix.length) else output)
+            }
+    }
+
+    /** Mots personnels vus dans le journal : mot gardé par la règle des mots personnels, ou gagnant de la recherche comme tel. */
+    private fun personalWordsOf(words: List<ClassifiedWord>): Set<String> = words.mapNotNullTo(HashSet()) { classified ->
+        val origin = classified.word.origin ?: return@mapNotNullTo null
+        when {
+            origin.rule == DecisionTrace.Rule.PERSONAL_WORD.name -> classified.word.typed
+            origin.rule == DecisionTrace.Rule.PERSONAL_ACCENT.name -> classified.word.result
+            origin.winner == DecisionTrace.Winner.PERSONAL.name -> classified.word.result
+            else -> null
         }
+    }
 
     fun replayReport(replays: List<Replay>): String = buildString {
         appendLine()
-        appendLine("Rejeu dans le moteur actuel : ${replays.size} mots (sans habitudes ni dictionnaire personnel)")
+        appendLine("Rejeu dans le moteur actuel : ${replays.size} mots (contexte et mots personnels du journal, sans habitudes)")
         val right = replays.count { it.isRight }
         val wasRight = replays.count { it.wasRight }
         appendLine("  mot voulu obtenu : sur le téléphone $wasRight, maintenant $right")
@@ -188,7 +223,7 @@ private fun analyze(args: Array<String>) {
             }
             val dictionary = AutocorrectBench.dictionaryFor(root, profile)
             print("[$language]")
-            println(JournalAnalysis.replayReport(JournalAnalysis.replay(dictionary, group)))
+            println(JournalAnalysis.replayReport(JournalAnalysis.replay(dictionary, group, profile.language)))
         }
     }
     args.firstOrNull { it.startsWith("--cases=") }?.removePrefix("--cases=")?.let { target ->

@@ -70,6 +70,12 @@ class DecisionTrace {
         /** Mot des listes : juste, sauf forme fautive dominée (« ca » -> « ça », ligature, contraction). */
         KNOWN_WORD,
 
+        /** Espace tapée à la place d'une lettre : le mot précédent et ce mot recollés (« la gues » -> « langues »). */
+        JOINED_WORDS,
+
+        /** Mot anglais courant tapé dans une autre langue : gardé, sauf faute d'une lettre sur un mot bien plus fréquent. */
+        FOREIGN_WORD,
+
         /** Contraction sans apostrophe (« cest » -> « c'est », « thats » -> « that's »). */
         CONTRACTION,
 

@@ -41,6 +41,8 @@ class Dictionary private constructor(
     internal val ngrams: NgramModel = NgramModel.EMPTY,
     /** Moteur de recherche des candidats et ses réglages (étape 2 du plan du 18/12/2026) ; par défaut, le moteur d'origine. */
     internal val search: SearchSettings = SearchSettings.LEGACY,
+    /** Mots anglais courants (mot -> fréquence) gardés tels quels dans une autre langue (voir [foreignWordCorrection]). */
+    foreignWords: Map<String, Long> = emptyMap(),
 ) {
 
     // minuscule -> fréquence (nombre d'occurrences dans le corpus source), en table compacte ([CompactWordTable]) : environ
@@ -49,6 +51,12 @@ class Dictionary private constructor(
     internal val frequencies: Map<String, Long> = table
 
     private val foldsAccentsInSearch: Boolean = accentPolicy.foldsAccentsInSearch
+
+    // Journal de frappe (23/12/2026) : mots anglais courants absents de la liste de la langue (« release », « born », « decode »).
+    private val foreignWords: Map<String, Long> = foreignWords.filterKeys { it !in frequencies }
+
+    // Mots anglais courants qui figurent aussi dans la liste (« less », « faith ») : jamais pris pour du bruit ([dominatingNeighbour]).
+    private val listedForeignWords: Set<String> = foreignWords.keys.filterTo(HashSet()) { it in frequencies }
 
     // Prénoms et noms propres courants (forme avec majuscule, « Adrien », « Éric ») : les listes de fréquence sont
     // toutes en minuscules, elles ne savent donc pas qu'un mot prend une majuscule. Clé = minuscules.
@@ -69,6 +77,10 @@ class Dictionary private constructor(
 
     // Fréquence donnée aux prénoms quand ils sont proposés en correction (celle du seuil : jamais devant un vrai mot).
     private val nameFrequency: Long = maxOf(1L, candidateMinFrequency)
+
+    // Journal de frappe (23/12/2026) : un accent choisi par le mot précédent ([contextAccentForm]) ne mène qu'à un mot assez courant. Pas
+    // pour l'accent rétabli sur un mot inconnu (« todo » -> « tôdô », 104) : le banc y perdait 4 points de fautes d'accent.
+    private val accentTargetMinFrequency: Long = candidateMinFrequency * ACCENT_TARGET_MIN_SHARE
 
     // Noms à proposer en correction faute d'être assez fréquents dans les listes, rangés par longueur (comme les candidats des listes) :
     // avec une liste de noms allemande de plusieurs dizaines de milliers de mots, parcourir tous les noms à chaque correction coûterait trop cher.
@@ -309,6 +321,46 @@ class Dictionary private constructor(
     fun frequencyOf(word: String): Long = frequencies[word.lowercase()] ?: 0L
 
     /**
+     * Espace tapée à la place d'une lettre voisine de la barre d'espace (journal de frappe du 23/12/2026 : « la gues » pour « langues »,
+     * « dern iere » pour « dernière ») : le mot à mettre à la place de « [previous] [word] », ou null. Seulement si [word] n'est ni un
+     * mot proposable ni un mot personnel, et si le mot recollé (accents rétablis au besoin) est courant ([JOINED_MIN_SHARE] fois le seuil des
+     * candidats). La casse de [previous] est reprise.
+     */
+    fun spaceSlipJoin(previous: String, word: String, personalWords: Collection<String> = emptyList()): String? {
+        if (!canJoin(previous, word, personalWords)) return null
+        val head = previous.lowercase()
+        val lower = word.lowercase()
+        var best: String? = null
+        var bestFrequency = maxOf(1L, nameFrequency) * JOINED_MIN_SHARE - 1L
+        for (c in 'a'..'z') {
+            if (!isNextToSpace(c)) continue
+            val joined = head + c + lower
+            val form = if (joined in frequencies) joined else accentRestoration(joined)?.word ?: continue
+            val frequency = frequencies[form] ?: continue
+            if (frequency > bestFrequency && form !in dominatedByAccented) {
+                best = form
+                bestFrequency = frequency
+            }
+        }
+        return best?.let { applyOriginalCasing(previous, it) }
+    }
+
+    /**
+     * [spaceSlipJoin] peut-il recoller [previous] et [word] ? Deux morceaux de lettres, et [word] n'est pas un mot proposable : un mot
+     * rare ou une forme fléchie supposée (« gues », pluriel de « gue ») peut être la fin d'un mot coupé ; ni l'un ni l'autre n'est un mot
+     * personnel.
+     */
+    private fun canJoin(previous: String, word: String, personalWords: Collection<String>): Boolean {
+        if (!proximity.hasGeometry || word.length < MIN_JOINED_PART) return false
+        if (previous.isEmpty() || !previous.all { it.isLetter() } || !word.all { it.isLetter() }) return false
+        if ((frequencies[word.lowercase()] ?: 0L) >= nameFrequency) return false
+        return personalWords.none { it.equals(word, ignoreCase = true) || it.equals(previous, ignoreCase = true) }
+    }
+
+    /** La touche de [c] touche la barre d'espace (lettres données par [SearchSettings.spaceNeighbors] au banc, sinon la géométrie). */
+    private fun isNextToSpace(c: Char): Boolean = search.spaceNeighbors?.contains(c) ?: proximity.isNextToSpace(c)
+
+    /**
      * Correction suggérée pour [word] si celui-ci ne figure pas dans le
      * dictionnaire, en cherchant le mot le plus proche à une distance
      * d'édition (Damerau-Levenshtein : une inversion de deux lettres voisines compte
@@ -512,14 +564,122 @@ class Dictionary private constructor(
         // Mot présent dans les listes : corrigé seulement si c'est une faute du corpus dont la
         // version accentuée domine nettement (« ca » -> « ça »).
         dominatedByAccented[lower]?.let { return applyOriginalCasing(word, it) }
+        contextAccentRestoration(lower, previousWord)?.let { return applyOriginalCasing(word, it) }
         // ... ou une contraction écrite sans apostrophe, très nettement plus fréquente (« jetais » 293 contre
         // « j'étais » 276 000) : « tes » / « t'es » restent intacts, les deux formes étant courantes.
-        val contraction = contractionsFolded[lower] ?: contractionsWithoutApostrophe[lower] ?: return null
+        val contraction = contractionsFolded[lower] ?: contractionsWithoutApostrophe[lower] ?: return dominatingNeighbour(word, lower, previousWord)
         if (frequencies.getValue(contraction) < frequencies.getValue(lower) * CONTRACTION_DOMINANCE) return null
         // Point 1 (bigrammes) : le mot précédent dit lequel des deux est attendu (« la lune » reste « lune », pas « la l'une » ;
         // « fallen ill » reste « ill », pas « I'll »).
         if (contextPrefers(previousWord, lower, contraction)) return null
         return applyOriginalCasing(word, contraction)
+    }
+
+    /**
+     * Mot très rare de la liste écrasé par un mot à une touche voisine (journal de frappe du 23/12/2026 : « lez » 130 contre « les »
+     * 3 millions, « masi » contre « mais ») : ces formes rares viennent du bruit du corpus, elles sont presque toujours des fautes.
+     * Seulement là où [CorrectionConfidence.fixesRareNeighbours] le demande. Le mot voisin doit être [NEIGHBOUR_DOMINANCE] fois plus
+     * fréquent, à une faute de saisie probable (touche voisine, lettre oubliée, inversion), et le mot précédent ne doit pas préférer le
+     * mot tapé.
+     */
+    private fun dominatingNeighbour(word: String, lower: String, previousWord: String?): String? {
+        if (!confidence.fixesRareNeighbours || !proximity.hasGeometry) return null
+        val frequency = frequencies.getValue(lower)
+        if (frequency >= RARE_KNOWN_MAX_FREQUENCY || lower.length < MIN_DOMINATED_LENGTH) return null
+        // Pas une élision (« m'aimer », « l'ion ») ni un mot anglais courant (« less », « led ») : des formes voulues.
+        if ('\'' in lower || lower in listedForeignWords) return null
+        val best = bestNeighbour(lower, frequency * NEIGHBOUR_DOMINANCE, previousWord) ?: return null
+        if (best in dominatedByAccented || contextPrefers(previousWord, lower, best)) return null
+        return applyOriginalCasing(word, best)
+    }
+
+    /**
+     * Meilleur mot des listes à une faute de saisie probable de [lower] (touche voisine, lettre oubliée, inversion : coût
+     * [NEIGHBOUR_MAX_COST] au plus), au moins aussi fréquent que [minFrequency] et accepté par [accepts], d'après le score des
+     * candidats : fréquence, coût de saisie et mot précédent.
+     */
+    private fun bestNeighbour(lower: String, minFrequency: Long, previousWord: String?, accepts: (String) -> Boolean = { true }): String? {
+        val context = previousWord?.lowercase()?.takeIf { confidence.contextWeight > 0.0 && ngrams.contextCount(it) > 0 }
+        var best: String? = null
+        var bestScore = Double.NEGATIVE_INFINITY
+        for (neighbour in oneEditNeighbours(lower)) {
+            val neighbourFrequency = frequencies[neighbour] ?: continue
+            if (neighbourFrequency < minFrequency || !accepts(neighbour)) continue
+            val cost = proximity.editCost(lower, neighbour)
+            if (cost > NEIGHBOUR_MAX_COST) continue
+            var score = CandidateScore.of(neighbourFrequency, cost, false, false, HabitScore.NONE)
+            if (context != null) score += confidence.contextWeight * ngrams.bonus(context, neighbour)
+            // À coût égal, une touche voisine (même longueur) plutôt qu'une lettre en trop : « lez » -> « les », pas « le ».
+            if (neighbour.length != lower.length) score -= NEIGHBOUR_LENGTH_CHANGE
+            if (score > bestScore) {
+                best = neighbour
+                bestScore = score
+            }
+        }
+        return best
+    }
+
+    /**
+     * Apostrophe tapée à la place d'une lettre voisine (journal de frappe du 23/12/2026, AZERTY : l'apostrophe est à droite du « n ») :
+     * « da's » -> « dans ». Seulement si le mot obtenu est un mot proposable et si la forme avec apostrophe n'est pas une élision juste
+     * (« l'ami ») ni un mot suivi d'un clitique anglais nettement plus courant que lui (« he's » reste, « hens » est bien plus rare).
+     */
+    private fun apostropheSlip(word: String, lower: String): String? {
+        val apostrophe = lower.indexOf('\'')
+        if (!confidence.apostropheSlips || !proximity.hasGeometry) return null
+        if (apostrophe <= 0 || apostrophe != lower.lastIndexOf('\'')) return null
+        val head = lower.substring(0, apostrophe)
+        val tail = lower.substring(apostrophe + 1)
+        if (head in APOSTROPHE_ELISIONS && (tail in frequencies || isInflectedForm(tail))) return null
+        val best = proximity.neighborsOf('\'')
+            .map { lower.substring(0, apostrophe) + it + tail }
+            .filter { (frequencies[it] ?: 0L) >= nameFrequency }
+            .maxByOrNull { frequencies.getValue(it) } ?: return null
+        val headFrequency = frequencies[head] ?: 0L
+        if (tail in ENGLISH_CLITICS && frequencies.getValue(best) < headFrequency * APOSTROPHE_SLIP_DOMINANCE) return null
+        return applyOriginalCasing(word, best)
+    }
+
+    /** Mots à une faute de [lower] : lettre remplacée ou oubliée (a-z), lettre en trop, deux lettres voisines inversées. */
+    private fun oneEditNeighbours(lower: String): Sequence<String> = sequence {
+        for (i in lower.indices) {
+            yield(lower.removeRange(i, i + 1))
+            if (i + 1 < lower.length) yield(lower.substring(0, i) + lower[i + 1] + lower[i] + lower.substring(i + 2))
+            for (c in 'a'..'z') if (c != lower[i]) yield(lower.substring(0, i) + c + lower.substring(i + 1))
+        }
+        for (i in 0..lower.length) for (c in 'a'..'z') yield(lower.substring(0, i) + c + lower.substring(i))
+    }
+
+    /**
+     * Mot anglais courant tapé dans une autre langue ([foreignWords]) : gardé, sauf faute d'une lettre sur un mot de la langue bien plus
+     * fréquent (« come » -> « comme »). Ni accent ajouté (« decode » restait « décodé »), ni nom propre (« born » -> « Bron »), ni
+     * deuxième faute (« release » -> « Reese »).
+     */
+    private fun foreignWordCorrection(word: String, lower: String, previousWord: String?): String? {
+        val foreignFrequency = foreignWords.getValue(lower)
+        // Apostrophe oubliée d'un mot de la langue : « fotos » -> « foto's » (néerlandais), comme sans la liste anglaise.
+        (contractionsWithoutApostrophe[lower] ?: contractionsFolded[lower])?.let { return applyOriginalCasing(word, it) }
+        // Accent oublié sur un mot de la langue : courant (« general » -> « général »), au moins le tiers du mot anglais (« credit » ->
+        // « crédit »), ou proposable avec un seul accent (« terrier » -> « terriër » en néerlandais). « decode » (735) reste : « décodé »
+        // (222) est rare et demande deux accents.
+        accentRestoration(lower, previousWord)?.word?.let { if (acceptsForeignAccent(lower, it, foreignFrequency)) return applyOriginalCasing(word, it) }
+        // Forme régulière d'un mot de la langue (« commits », pluriel de « commit ») : juste, comme sans la liste anglaise.
+        if (isInflectedForm(lower)) return null
+        val best = candidatesFor(lower, 1, 1, emptyMap(), null, previousWord, null).best ?: return null
+        val frequency = frequencies[best] ?: return null
+        if (' ' in best || frequency < foreignFrequency * FOREIGN_WORD_DOMINANCE) return null
+        return applyOriginalCasing(word, best)
+    }
+
+    /** Forme accentuée [form] affichée pour [word] : casse de [word], ligature rétablie (« coeur » -> « cœur »). */
+    private fun accentedDisplay(word: String, form: String): String = applyOriginalCasing(word, ligatureForms[form] ?: form)
+
+    /** Voir [foreignWordCorrection] : l'accent rétabli [accented] l'emporte-t-il sur le mot anglais [lower] ? */
+    private fun acceptsForeignAccent(lower: String, accented: String, foreignFrequency: Long): Boolean {
+        val frequency = frequencies[accented] ?: 0L
+        if (frequency >= accentTargetMinFrequency || frequency * FOREIGN_ACCENT_SHARE >= foreignFrequency) return true
+        val accents = if (accented.length == lower.length) accented.indices.count { accented[it] != lower[it] } else Int.MAX_VALUE
+        return accents == 1 && frequency >= nameFrequency
     }
 
     private fun shapeRule(word: String): DecisionTrace.Rule? = when {
@@ -557,6 +717,7 @@ class Dictionary private constructor(
         if (isPersonalWithApostrophe(lower, personal)) return trace.decided(DecisionTrace.Rule.PERSONAL_WORD, null)
 
         if (lower in frequencies) return trace.decided(DecisionTrace.Rule.KNOWN_WORD, knownWordCorrection(word, lower, personal, previousWord))
+        if (lower in foreignWords) return trace.decided(DecisionTrace.Rule.FOREIGN_WORD, foreignWordCorrection(word, lower, previousWord))
 
         // Contraction écrite sans apostrophe, absente des listes (« thats » -> « that's », « theyre » -> « they're ») : avant les
         // flexions, car « thats » se lirait « that » + « s », un pluriel régulier.
@@ -584,7 +745,7 @@ class Dictionary private constructor(
         }
 
         // Accent oublié : la forme accentuée (éventuellement fléchie) est la correction évidente.
-        accentRestoration(lower)?.let { return trace.decided(DecisionTrace.Rule.ACCENT, applyOriginalCasing(word, ligatureForms[it.word] ?: it.word)) }
+        accentRestoration(lower, previousWord)?.word?.let { return trace.decided(DecisionTrace.Rule.ACCENT, accentedDisplay(word, it)) }
 
         // Apostrophe d'élision oubliée devant un mot connu (« tinquiete » -> « t'inquiète », « lorsquun » ->
         // « lorsqu'un »), avant la recherche par distance d'édition qui, sinon, retirerait la lettre élidée.
@@ -595,8 +756,7 @@ class Dictionary private constructor(
         val activeHabits = habits?.takeUnless { it.isInert() }
 
         // Position des appuis (04/12/2026) : seulement si elle a été relevée pour ce mot-là, lettre par lettre.
-        val offsets = if (proximity.hasGeometry) touches?.offsetsFor(lower) else null
-        val placedTouches = offsets?.let { touches }
+        val placedTouches = touches?.takeIf { proximity.hasGeometry && it.offsetsFor(lower) != null }
         var contest = candidatesFor(lower, maxDistance, allowedDistance, personal, activeHabits, previousWord, placedTouches)
         // Accent oublié sur un mot rare (« sedentaire » -> « sédentaire ») : seulement si aucun mot proposable n'est à une seule
         // faute ; il passe alors devant un mot proposable plus éloigné (« dentaire », à deux fautes). Avant toute recherche, il
@@ -645,6 +805,13 @@ class Dictionary private constructor(
         }
         return display
     }
+
+    /**
+     * Le bonus du mot personnel ([CandidateScore.PERSONAL]) ne vaut qu'à [PERSONAL_BONUS_MAX_EDITS] faute (journal de frappe du
+     * 23/12/2026) : à deux, « Merge » battait « mettre » (à une faute) pour « metrre ». Au-delà, le mot personnel compte comme le mot le
+     * plus fréquent de la liste.
+     */
+    private fun personalBonus(isPersonal: Boolean, edits: Int): Boolean = isPersonal && edits <= PERSONAL_BONUS_MAX_EDITS
 
     /** Candidats de [lower] avec le moteur choisi ([SearchSettings.engine]) : [trieCandidates] ou [searchCandidates]. */
     @Suppress("LongParameterList")
@@ -748,7 +915,7 @@ class Dictionary private constructor(
             val cost = if (distance >= 2) accentAwareCost(lower, candidate, distance) else proximity.editCost(lower, candidate)
             // À distance égale, le meilleur score gagne (voir [CandidateScore] : mot personnel, habitudes, plausibilité de la
             // faute au clavier, inversion, fréquence). L'écart avec le suivant est la marge de confiance.
-            var score = CandidateScore.of(frequency, cost, isSwap, isPersonal, habit)
+            var score = CandidateScore.of(frequency, cost, isSwap, personalBonus(isPersonal, distance), habit)
             if (context != null) score += confidence.contextWeight * ngrams.bonus(context, candidate)
             // Lettres remplacées que l'appui rend peu vraisemblables : un doigt posé en plein centre d'une touche l'a visée.
             if (offsets != null) score -= CandidateScore.TOUCH * proximity.touchPenalty(lower, candidate, offsets, rowHeight)
@@ -841,7 +1008,8 @@ class Dictionary private constructor(
             if (candidate in dominatedByAccented) return
             val isSwap = edits == 1 && isAdjacentSwap(typedBare, WordTrie.bareForm(candidate, keepsLetter))
             val habit = if (activeHabits != null && edits <= contest.bestDistance) activeHabits.score(lower, candidate) else HabitScore.NONE
-            var score = CandidateScore.of(frequency, 0, isSwap, isPersonal, habit) - CandidateScore.COST * cost
+            // Bonus du mot personnel : à une faute au plus ([personalBonus]).
+            var score = CandidateScore.of(frequency, 0, isSwap, personalBonus(isPersonal, edits), habit) - CandidateScore.COST * cost
             if (context != null) score += confidence.contextWeight * ngrams.bonus(context, candidate)
             if (edits >= THREE_EDITS) {
                 far.offer(candidate, edits, score, cost.roundToInt(), isSwap)
@@ -1147,6 +1315,8 @@ class Dictionary private constructor(
         personalWords: Collection<String>,
     ): ApostropheResult? {
         val apostrophe = lower.indexOf('\'')
+        // Apostrophe tapée à la place d'une lettre voisine (« da's » -> « dans »).
+        apostropheSlip(word, lower)?.let { return ApostropheResult(it) }
         // Apostrophe initiale (néerlandais « 's avonds », « 't », anglais « 'em ») : forme voulue, jamais corrigée.
         if (apostrophe == 0) return ApostropheResult(null)
         // Apostrophe finale après un mot connu : possessif d'un pluriel (« teachers' », « days' ») ou élision finale italienne (« po' »).
@@ -1160,11 +1330,21 @@ class Dictionary private constructor(
         if (head in APOSTROPHE_ELISIONS) {
             // Le reste du mot est examiné seul : correct (listes, forme régulière, mot personnel) ou corrigé.
             val stem = word.substring(apostrophe + 1)
-            val corrected = correctionFor(stem, maxDistance, personalWords) ?: return ApostropheResult(null)
+            // Journal de frappe (23/12/2026) : « c'esr » restait tel quel ; après « c' », seul un mot en « e » est possible (« c'est »).
+            val corrected = correctionFor(stem, maxDistance, personalWords)
+                ?: elidedNeighbour(head, tail)?.let { applyOriginalCasing(stem, it) }
+                ?: return ApostropheResult(null)
             return ApostropheResult(word.substring(0, apostrophe + 1) + corrected)
         }
         if (tail in ENGLISH_CLITICS && (head in frequencies || isInflectedForm(head))) return ApostropheResult(null)
         return null
+    }
+
+    /** Après « c' », mot inconnu à une faute de saisie d'un mot en « e » assez courant (« c'esr » -> « c'est »). */
+    private fun elidedNeighbour(head: String, tail: String): String? {
+        if (head != "c" || !confidence.cElisionOnlyBeforeE || !proximity.hasGeometry) return null
+        if (tail in frequencies || isInflectedForm(tail)) return null
+        return bestNeighbour(tail, nameFrequency, null) { it.first() in "eéèê" }
     }
 
     /**
@@ -1452,7 +1632,7 @@ class Dictionary private constructor(
      * formes sont à égalité de fréquence (ambiguïté). Une forme fléchie hérite d'une fréquence
      * réduite : à égalité de lettres, le mot du dictionnaire prime.
      */
-    private fun accentRestoration(lower: String): Restoration? {
+    private fun accentRestoration(lower: String, previousWord: String? = null): Restoration? {
         val folded = foldAccents(lower)
         var best: String? = null
         var bestFrequency = -1L
@@ -1483,7 +1663,37 @@ class Dictionary private constructor(
             }
         }
         val result = best ?: return null
+        // Journal de frappe (23/12/2026) : le mot précédent choisit la forme (« je ne declare » : « déclare », pas « déclaré », plus
+        // fréquent seul).
+        contextAccentForm(previousWord, direct.filter { frequencies.getValue(it) >= accentTargetMinFrequency }, result)?.let { return Restoration(it) }
         return if (tie) null else Restoration(result)
+    }
+
+    /**
+     * Forme parmi [forms] que le mot précédent attend nettement plus que [current] (au moins [CONTEXT_ACCENT_MIN_PAIRS] fois vue après
+     * lui et [CONTEXT_ACCENT_DOMINANCE] fois plus que [current]) ; null sinon, ou sans bigrammes.
+     */
+    private fun contextAccentForm(previousWord: String?, forms: Collection<String>, current: String): String? {
+        if (previousWord == null || confidence.contextWeight <= 0.0 || ngrams.contextCount(previousWord) == 0) return null
+        val previous = previousWord.lowercase()
+        val currentPairs = ngrams.pairCount(previous, current)
+        val best = forms.filter { it != current }.maxByOrNull { ngrams.pairCount(previous, it) } ?: return null
+        val pairs = ngrams.pairCount(previous, best)
+        return best.takeIf { pairs >= CONTEXT_ACCENT_MIN_PAIRS && pairs >= (currentPairs + 1L) * CONTEXT_ACCENT_DOMINANCE }
+    }
+
+    /**
+     * Mot juste sans accent que le mot précédent attend avec un accent (journal de frappe du 23/12/2026 : « dessin anime » -> « dessin
+     * animé », « en prive » -> « en privé ») : voir [contextAccentForm]. Les accents déjà tapés sont gardés.
+     */
+    private fun contextAccentRestoration(lower: String, previousWord: String?): String? {
+        // Seulement vers une forme plus courante que le mot tapé : « A cause » restait « A causé » (« a causé » est une paire fréquente).
+        val typedFrequency = frequencies.getValue(lower)
+        val forms = accentedByFolded[foldAccents(lower)]?.filter {
+            keepsTypedAccents(lower, it) && frequencies.getValue(it) >= maxOf(accentTargetMinFrequency, typedFrequency + 1L)
+        }
+        if (forms.isNullOrEmpty()) return null
+        return contextAccentForm(previousWord, forms, lower)
     }
 
     /** Vrai si [candidate] contient au moins autant de fois chaque lettre accentuée de [typed] (« größer » pour « grösser », pas « großer »). */
@@ -1613,6 +1823,34 @@ class Dictionary private constructor(
         /** Part de la fréquence du mot le plus courant au-delà de laquelle un mot est courant (voir [commonWordFrequency]). */
         private const val PERSONAL_ACCENT_COMMON_SHARE = 1_000L
 
+        /** Un accent choisi par le contexte mène à un mot au moins 3 fois plus fréquent que le seuil des candidats ([accentTargetMinFrequency]). */
+        private const val ACCENT_TARGET_MIN_SHARE = 3L
+
+        /** [dominatingNeighbour] : mots de la liste examinés (moins fréquents que ce seuil), longueur minimale, écart, coût de saisie. */
+        private const val RARE_KNOWN_MAX_FREQUENCY = 1_000L
+        private const val MIN_DOMINATED_LENGTH = 3
+        private const val NEIGHBOUR_DOMINANCE = 10_000L
+        private const val NEIGHBOUR_MAX_COST = 2
+        private const val NEIGHBOUR_LENGTH_CHANGE = 1.0
+
+        /** [spaceSlipJoin] : longueur minimale du second morceau, et fréquence du mot recollé (en multiple du seuil des candidats). */
+        private const val MIN_JOINED_PART = 2
+        private const val JOINED_MIN_SHARE = 10L
+
+        /** [apostropheSlip] : devant un clitique anglais (« da's »), le mot obtenu doit être 100 fois plus courant que le début. */
+        private const val APOSTROPHE_SLIP_DOMINANCE = 100L
+
+        /** [contextAccentForm] : paires vues au minimum, et écart avec la forme tapée. */
+        private const val CONTEXT_ACCENT_MIN_PAIRS = 5L
+        private const val CONTEXT_ACCENT_DOMINANCE = 10L
+
+        /** Un mot anglais courant n'est corrigé que vers un mot de la langue au moins 2 fois plus fréquent (« timer » reste, « time » ne l'est guère plus). */
+        private const val FOREIGN_WORD_DOMINANCE = 2L
+        private const val FOREIGN_ACCENT_SHARE = 3L
+
+        /** Fautes au plus pour qu'un mot personnel passe devant tout autre candidat ([CandidateScore.PERSONAL]). */
+        private const val PERSONAL_BONUS_MAX_EDITS = 1
+
         private const val DIGIT_SLIP_MIN_LENGTH = 4
 
         /** Partie de coupure courte (« au », « si », « des ») : elle doit être un mot courant ([commonWordFrequency]). */
@@ -1733,6 +1971,7 @@ class Dictionary private constructor(
             accentPolicy: AccentPolicy = AccentPolicy.FRENCH,
             ngrams: NgramModel = NgramModel.EMPTY,
             search: SearchSettings = SearchSettings.LEGACY,
+            foreignWords: Map<String, Long> = emptyMap(),
         ): Dictionary {
             // Liste déjà en minuscules (cas des listes de l'application) : pas de copie, ce qui évite de
             // doubler la mémoire avec une liste complète de plusieurs centaines de milliers de mots.
@@ -1742,6 +1981,7 @@ class Dictionary private constructor(
             ) {
                 return Dictionary(
                     entries, inflections, candidateMinFrequency, proximity, letterPrefilter, properNames, confidence, accentPolicy, ngrams, search,
+                    foreignWords,
                 )
             }
             val merged = HashMap<String, Long>(entries.size)
@@ -1752,6 +1992,7 @@ class Dictionary private constructor(
             }
             return Dictionary(
                 merged, inflections, candidateMinFrequency, proximity, letterPrefilter, properNames, confidence, accentPolicy, ngrams, search,
+                foreignWords,
             )
         }
 

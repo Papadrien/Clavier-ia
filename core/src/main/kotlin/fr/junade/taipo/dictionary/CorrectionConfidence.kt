@@ -49,6 +49,7 @@ enum class FaultKind {
  * Calibrage (français, clavier AZERTY) : voir docs/autocorrection-bench.md, phase 3. [NONE] reproduit exactement le
  * comportement d'avant la phase 3 ; [STANDARD] est celui du français dans l'application. Logique pure, testée en JVM.
  */
+@Suppress("LongParameterList")
 class CorrectionConfidence(
     private val minMargin: Map<FaultKind, Double>,
     /** Longueur minimale du mot tapé pour tenter trois erreurs d'édition ; [Int.MAX_VALUE] = jamais. */
@@ -59,6 +60,17 @@ class CorrectionConfidence(
     val singleLetterElisionMinRest: Int = 3,
     /** Si vrai, une élision en « c' » n'est rétablie que devant « e » (« c'est », « c'était », « c'en »). */
     val cElisionOnlyBeforeE: Boolean = false,
+    /**
+     * Journal de frappe (23/12/2026) : une apostrophe au milieu d'un mot peut être une lettre voisine mal visée (« da's » -> « dans »,
+     * AZERTY). Seulement en français : en néerlandais, l'apostrophe des pluriels (« auto's ») et des formes courtes (« z'n ») est voulue.
+     */
+    val apostropheSlips: Boolean = false,
+    /**
+     * Journal de frappe (23/12/2026) : un mot très rare de la liste, écrasé par un mot à une touche voisine (« lez » contre « les »), est
+     * une faute du corpus. Seulement en français : en anglais, la liste est assez grande pour que de vrais mots rares (« ewe », « jut »)
+     * soient dans ce cas.
+     */
+    val fixesRareNeighbours: Boolean = false,
     /**
      * Rétablir une apostrophe d'élision oubliée (« tinquiete » -> « t'inquiete »). Propre au français (et à l'italien) :
      * l'anglais n'a pas d'élision, « therr » ne devient pas « t'herr » ; ses contractions (« dont » -> « don't ») passent
@@ -144,6 +156,8 @@ class CorrectionConfidence(
             longWordMaxCost = 12,
             singleLetterElisionMinRest = 4,
             cElisionOnlyBeforeE = true,
+            apostropheSlips = true,
+            fixesRareNeighbours = true,
             // Point 1 (bigrammes) : réglé sur le banc des phrases mises de côté (0,5 / 1 / 1,5 / 2 : 1 est le meilleur compromis).
             contextWeight = 1.0,
             // Point 2 : un seul score (0 : le coût de saisie, déjà 20 à 40 par erreur, suffit à pénaliser la distance ; banc 0 / 10 / 20 / 30).

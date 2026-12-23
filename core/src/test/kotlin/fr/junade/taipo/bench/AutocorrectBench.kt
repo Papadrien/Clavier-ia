@@ -2,6 +2,7 @@ package fr.junade.taipo.bench
 
 import fr.junade.taipo.KeyboardLanguage
 import fr.junade.taipo.dictionary.AccentPolicy
+import fr.junade.taipo.dictionary.Autocorrection
 import fr.junade.taipo.dictionary.ContextualCorrection
 import fr.junade.taipo.dictionary.CorrectionConfidence
 import fr.junade.taipo.dictionary.Dictionary
@@ -428,7 +429,14 @@ object AutocorrectBench {
             accentPolicy = profile.accentPolicy,
             ngrams = loadNgrams(root),
             search = tuned(SearchSettings.forLanguage(profile.language, engine, SPACE_SLIPS[profile.proximity]?.keys)),
+            foreignWords = if (profile.code == "en") emptyMap() else loadEnglishWords(root),
         )
+    }
+
+    /** Mots anglais courants gardés dans les autres langues (`app/src/main/assets/dictionaries/english-words.txt`), comme l'application. */
+    fun loadEnglishWords(root: File): Map<String, Long> {
+        val file = File(root, "app/src/main/assets/dictionaries/english-words.txt").takeIf { it.isFile } ?: return emptyMap()
+        return file.bufferedReader(Charsets.UTF_8).useLines { Dictionary.parseFrequencyLines(it, 0L) }
     }
 
     /**
@@ -914,6 +922,8 @@ object AutocorrectBench {
     private fun autocorrect(dictionary: Dictionary, textBeforeCursor: String): String {
         val word = WordText.trailingWord(textBeforeCursor)
         if (word.isEmpty()) return textBeforeCursor
+        // Comme Autocorrection.correctedText : espace tapée à la place d'une lettre (« la gues » -> « langues »).
+        Autocorrection.joinedText(textBeforeCursor, word, true, dictionary, emptyList())?.let { return it }
         val before = textBeforeCursor.dropLast(word.length)
         val fix = dictionary.correctionFor(word, previousWord = NgramModel.previousWordOf(before))?.takeIf { it != word }
         var result = if (fix != null) before + fix else textBeforeCursor
