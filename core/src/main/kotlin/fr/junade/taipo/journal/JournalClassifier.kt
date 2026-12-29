@@ -2,7 +2,7 @@ package fr.junade.taipo.journal
 
 /** Cas d'un mot du journal (plan du journal, « Classement automatique »). */
 enum class WordCase {
-    /** Corrigé, et gardé. */
+    /** Corrigé (à l'espace, ou en touchant la correction en gras de la bande), et gardé. */
     GOOD,
 
     /** Corrigé, puis annulé, remplacé par un mot de la bande ou modifié ensuite. */
@@ -51,13 +51,14 @@ object JournalClassifier {
     }
 
     /**
-     * Mot fini par la bande : le mot tapé lui-même (rien à dire), la correction proposée en gras ou un mot qui ne prolonge pas le mot
-     * tapé (faute ratée, rattrapée à la main), ou un mot qui le prolonge (complétion).
+     * Mot fini par la bande : le mot tapé lui-même (rien à dire), la correction proposée en gras (celle que l'espace aurait appliquée :
+     * bonne correction, journal de frappe du 29/12/2026), un mot qui ne prolonge pas le mot tapé (faute ratée, rattrapée à la main), ou
+     * un mot qui le prolonge (complétion).
      */
     private fun stripCase(word: WordLine, final: String): WordCase = when {
         final != word.result -> WordCase.MISSED
         word.result == word.typed -> WordCase.NOTHING
-        word.stripKind == AUTOCORRECTION_KIND -> WordCase.MISSED
+        word.stripKind == AUTOCORRECTION_KIND -> WordCase.GOOD
         word.result.startsWith(word.typed, ignoreCase = true) -> WordCase.COMPLETION
         else -> WordCase.MISSED
     }

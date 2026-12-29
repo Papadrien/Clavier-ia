@@ -132,7 +132,8 @@ class TypingJournalCoreTest {
         assertEquals(WordCase.NOTHING, JournalClassifier.classify(word(1, "chien"), emptyList()))
         assertEquals(WordCase.COMPLETION, JournalClassifier.classify(word(1, "bonj", "bonjour", ending = WordEnding.STRIP), emptyList()))
         val proposed = WordLine(1, 1, "fr", "a", "text", null, "chein", "chien", WordEnding.STRIP, stripKind = "AUTOCORRECTION")
-        assertEquals(WordCase.MISSED, JournalClassifier.classify(proposed, emptyList()))
+        // La correction en gras touchée dans la bande est celle que l'espace aurait appliquée : bonne correction.
+        assertEquals(WordCase.GOOD, JournalClassifier.classify(proposed, emptyList()))
     }
 
     @Test

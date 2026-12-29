@@ -68,6 +68,24 @@ class CorrectionHabits(private val maxEntries: Int = DEFAULT_MAX_ENTRIES) {
     fun recordUsage(language: KeyboardLanguage, word: String): Boolean =
         normalize(word)?.let { increment(usage, language, it) } ?: false
 
+    /**
+     * Retire un usage de [word] (mot effacé juste après avoir été compté, voir [HabitSignals]). Faux si le mot n'avait aucun usage
+     * ou n'est pas enregistrable.
+     */
+    @Synchronized
+    fun forgetUsage(language: KeyboardLanguage, word: String): Boolean {
+        val key = normalize(word) ?: return false
+        val counts = usage[language] ?: return false
+        val existing = counts[key] ?: return false
+        if (existing > 1) {
+            counts[key] = existing - 1
+        } else {
+            counts.remove(key)
+            entryCount--
+        }
+        return true
+    }
+
     @Synchronized
     fun undoCount(language: KeyboardLanguage, original: String, corrected: String): Int =
         pairKey(original, corrected)?.let { count(undone, language, it) } ?: 0

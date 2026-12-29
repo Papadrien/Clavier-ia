@@ -34,6 +34,28 @@ class HabitSignalsTest {
     }
 
     @Test
+    fun `un mot efface puis retape avant le mot suivant perd son usage`() {
+        // Journal de frappe du 29/12/2026 : « ezt », effacé et retapé « est », devenait un mot appris au deuxième passage.
+        signals.wordCompleted(fr, "Tout ezt ")
+        assertEquals(1, habits.usageCount(fr, "ezt"))
+        assertTrue(signals.wordCompleted(fr, "Tout est "))
+        assertEquals(0, habits.usageCount(fr, "ezt"))
+        assertEquals(1, habits.usageCount(fr, "est"))
+        signals.wordCompleted(fr, "Tout est fait ")
+        assertEquals(1, habits.usageCount(fr, "est"))
+    }
+
+    @Test
+    fun `un mot garde compte meme apres une ponctuation ou un emoji`() {
+        signals.wordCompleted(fr, "Salut Naé.")
+        signals.wordCompleted(fr, "Salut Naé. Ça ")
+        signals.wordCompleted(fr, "Salut Naé. Ça \uD83D\uDE05 va ")
+        assertEquals(1, habits.usageCount(fr, "naé"))
+        assertEquals(1, habits.usageCount(fr, "ça"))
+        assertEquals(1, habits.usageCount(fr, "va"))
+    }
+
+    @Test
     fun `la ponctuation de fin de phrase n'empeche pas de compter le mot`() {
         signals.wordCompleted(fr, "Salut.")
         assertEquals(1, habits.usageCount(fr, "salut"))
