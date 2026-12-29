@@ -49,9 +49,10 @@ class HabitContext(
 
     /**
      * Point 4 de docs/autocorrection-roadmap.md : vrai si l'utilisateur a déjà gardé [word] au moins [LEARNED_WORD_USAGE] fois (tapé
-     * et validé sans correction, ou correction annulée) : c'est un mot à lui (nom, argot, sigle), il n'est plus corrigé.
+     * et validé sans correction, ou correction annulée) : c'est un mot à lui (nom, argot, sigle), il n'est plus corrigé. [minUsage] :
+     * seuil plus haut pour un mot qui ressemble à une faute de frappe d'un mot courant (voir `Dictionary`).
      */
-    fun isLearnedWord(word: String): Boolean = habits.usageCount(language, word) >= LEARNED_WORD_USAGE
+    fun isLearnedWord(word: String, minUsage: Int = LEARNED_WORD_USAGE): Boolean = habits.usageCount(language, word) >= minUsage
 
     /** Score du candidat [candidate] pour le mot tapé [typed] (casse sans effet). */
     fun score(typed: String, candidate: String): HabitScore {

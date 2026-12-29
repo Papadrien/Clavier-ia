@@ -18,7 +18,9 @@ import fr.junade.taipo.suggestion.WordText
  *   en place juste avant ce mot (ponctuation de fin de phrase ignorée). La règle lit le texte : elle ne dépend pas des
  *   nombreux endroits où le clavier oublie sa dernière correction.
  * - **Usage** : un mot terminé compte, sauf s'il vient d'être corrigé automatiquement (ce n'est pas l'utilisateur qui
- *   l'a tapé : le compter renforcerait les corrections elles-mêmes). Un nombre ou un code n'est jamais compté.
+ *   l'a tapé : le compter renforcerait les corrections elles-mêmes). Un nombre ou un code n'est jamais compté. Un mot qui
+ *   n'est plus là à la fin du mot suivant (effacé puis retapé : « ezt » -> « est ») perd cet usage (journal de frappe du
+ *   29/12/2026 : sinon, une faute retapée deux fois devenait un mot appris, plus jamais corrigé).
  *
  * - **Adresse e-mail** : une adresse terminée ([emailCompleted]) est retenue pour être proposée quand l'utilisateur
  *   en commence une. Ce n'est pas une suite de mots : son dernier morceau (« com ») ne compte pas comme un usage.
@@ -45,6 +47,9 @@ class HabitSignals(private val habits: CorrectionHabits) {
 
     // Correction dont le mot est terminé : elle attend la fin du mot suivant pour être acceptée.
     private var waiting: Applied? = null
+
+    // Dernier mot compté comme usage : retiré s'il a disparu à la fin du mot suivant.
+    private var counted: Pair<KeyboardLanguage, String>? = null
 
     /** Événements enregistrés depuis la création (compteurs de debug : jamais de texte). */
     var recordedUndos = 0
@@ -88,7 +93,7 @@ class HabitSignals(private val habits: CorrectionHabits) {
         incoming = null
         waiting = null
 
-        var changed = false
+        var changed = forgetErased(words)
         if (previous != null && survives(words, previous)) {
             val word = previous.word
             if (word != null && habits.recordAccepted(previous.language, word.first, word.second)) {
@@ -103,6 +108,7 @@ class HabitSignals(private val habits: CorrectionHabits) {
             val last = words.lastOrNull()
             if (last != null && last != NextWordModel.BARRIER && !NextWordModel.isEmoji(last) && habits.recordUsage(language, last)) {
                 recordedUsages++
+                counted = language to last
                 changed = true
             }
         }
@@ -125,6 +131,21 @@ class HabitSignals(private val habits: CorrectionHabits) {
     fun reset() {
         incoming = null
         waiting = null
+        counted = null
+    }
+
+    /**
+     * Retire l'usage du dernier mot compté s'il n'est plus ni le mot juste avant celui qui vient d'être terminé (nombres et emoji
+     * entre eux ignorés), ni ce mot lui-même (signalé deux fois). Vrai si un compteur a changé.
+     */
+    private fun forgetErased(words: List<String>): Boolean {
+        val (language, word) = counted ?: return false
+        counted = null
+        val before = words.dropLast(1).lastOrNull { it != NextWordModel.BARRIER && !NextWordModel.isEmoji(it) }
+        if (words.lastOrNull() == word || before == word) return false
+        if (!habits.forgetUsage(language, word)) return false
+        recordedUsages--
+        return true
     }
 
     /** Le mot corrigé est juste avant le dernier mot : il est resté en place pendant toute la saisie du mot suivant. */

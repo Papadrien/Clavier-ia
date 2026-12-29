@@ -223,7 +223,7 @@ internal class TrieSearch(
                 }
                 take(row[j - 1] + missingCost(model, c), rowEdits[j - 1] + if (c == '\'') 0 else 1)
                 take(above[j] + model.extra(i - 1), aboveEdits[j] + 1)
-                if (isSwapAt(typed, word, i, j)) take(twoAgo[j - 2] + model.swap, twoAgoEdits[j - 2] + 1)
+                if (isSwapAt(typed, word, i, j)) take(twoAgo[j - 2] + model.swap + swapAccentCost(typed, word, i, j), twoAgoEdits[j - 2] + 1)
                 row[j] = cost
                 rowEdits[j] = edits
             }
@@ -239,9 +239,19 @@ internal class TrieSearch(
         return Final(above[m], aboveEdits[m])
     }
 
-    /** Vrai si les lettres [i] - 1 et [i] de [typed] sont celles de [j] - 1 et [j] de [word], inversées (indices à partir de 1). */
+    /**
+     * Vrai si les lettres [i] - 1 et [i] de [typed] sont celles de [j] - 1 et [j] de [word], inversées (indices à partir de 1), un
+     * accent oublié en plus compris (journal de frappe du 29/12/2026 : « derneire » -> « dernière », une inversion, pas deux fautes).
+     */
     private fun isSwapAt(typed: String, word: String, i: Int, j: Int): Boolean =
-        i >= 2 && j >= 2 && typed[i - 1] != word[j - 1] && typed[i - 1] == word[j - 2] && typed[i - 2] == word[j - 1]
+        i >= 2 && j >= 2 && typed[i - 1] != word[j - 1] && sameKey(typed[i - 1], word[j - 2]) && sameKey(typed[i - 2], word[j - 1])
+
+    /** Lettre tapée [t] pour la lettre voulue [c] : la même, ou sa lettre nue (accent oublié). */
+    private fun sameKey(t: Char, c: Char): Boolean = t == c || t == bareChar(c)
+
+    /** Accents oubliés sur les deux lettres inversées vues par [isSwapAt] : [accentCost] chacun, sans faute. */
+    private fun swapAccentCost(typed: String, word: String, i: Int, j: Int): Double =
+        (if (typed[i - 1] != word[j - 2]) accentCost else 0.0) + (if (typed[i - 2] != word[j - 1]) accentCost else 0.0)
 
     /** Lettre [c] du mot voulu absente du mot tapé : une apostrophe oubliée coûte [accentCost], sans faute. */
     private fun missingCost(model: TouchModel, c: Char): Double = if (c == '\'') accentCost else model.missing

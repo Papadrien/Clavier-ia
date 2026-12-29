@@ -1299,3 +1299,17 @@ Références des 15 langues régénérées.
   -0,7, le plus fort en portugais, 98,4 -> 97,7) ; rattrapage par la bande (`bande.fautes.rattrapage.ok`) : jusqu'à -1,5 en danois.
 - Français : `typos.courants.oubli` 79,7 -> 79,4, `typos.varies.oubli` 78,7 -> 78,5, `accentfaute.varies` 74,2 -> 74,0 ; rattrapage par
   la bande en hausse (46,86 -> 47,14).
+
+## Journal de frappe : corrections du 29/12/2026
+
+Corrections tirées de six jours de journal (détail : `docs/plan-journal-de-frappe.md`, « Deuxième bilan ») : à / où / là, fautes
+apprises comme mots, faute sur un mot rare démentie par le mot précédent (français), inversion à côté d'un accent (toutes les langues),
+lettre en trop au début, élision dont le mot porte une faute (« cedt » -> « c'est »). Onze cas ajoutés à `context-cases.tsv`.
+Références des 15 langues régénérées.
+
+- Aucune phrase juste changée, aucun cas de contexte devenu faux. Français : `contexte.la-là` 80,0 -> 87,5, `contexte.ou-où`
+  85,71 -> 90,0 ; cas « jzi faim » réparé (élision).
+- Inversion à côté d'un accent (`TrieSearch.isSwapAt`) : `accentfaute.courants` et `accentfaute.varies` de +1,5 à +4,5 points dans
+  toutes les langues à accents (français 65,3 -> 69,2 et 74,0 -> 75,8 ; tchèque 54,8 -> 59,3 ; portugais 65,9 -> 69,7).
+- Français : `heldout.fautes.ok` 94,86 -> 95,37 (fautes ratées 1,55 -> 1,03) ; rattrapage par la bande des fautes restantes 34,13 ->
+  32,63 (les fautes que l'autocorrection ne corrige toujours pas sont plus difficiles). Autres reculs : tous sous 0,8 point.

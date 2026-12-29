@@ -168,6 +168,37 @@ peut manquer) ; un mot effacé puis retapé plus de deux minutes après n'est pl
 Non corrigés : « faite » / « faire », « me » / « le » (fautes sur des mots justes), « todo » (devient « toro »), « je ne declare »
 (« déclaré »).
 
+## Deuxième bilan : six jours de frappe (29/12/2026)
+
+3 535 mots, tous en français : 23,7 % de bonnes corrections, 1,7 % de mauvaises (dont 10 signalées par une note), 3,5 % de fautes
+ratées. Le classement comptait comme ratée la correction en gras touchée dans la bande au lieu de l'espace (71 cas) : c'est
+désormais une bonne correction. Corrections faites (tests : `JournalFindingsDecemberTest`, `HabitSignalsTest` ; banc : onze cas a/à,
+ou/où, la/là ajoutés à `context-cases.tsv`) :
+
+1. **à / où / là** (39 fois choisis à la main dans la bande, français) : « a » après un verbe conjugué derrière son sujet (« je monte
+   a ce », « j'arrive a », pas « il y a », « elle en a », « il nous a »), après « tendance », devant un infinitif après un mot sans
+   déterminant (« l'histoire suivante a raconter ») ; « ou » après être (« t'en es ou de », « vous êtes ou là ») et devant « elle » ;
+   « la » devant « que », un pronom sujet, « a », « mais », « et »... (« c'est la qu'il », « son menton la elle est »).
+2. **Fautes apprises comme mots** (toutes les langues) : « ezt », « maos », « c'esr » étaient appris en deux usages, comptés à l'espace
+   même quand le mot était effacé et retapé aussitôt. Un mot qui a disparu à la fin du mot suivant perd son usage (`HabitSignals`) ; à
+   une faute de saisie d'un mot très courant, il faut six usages au lieu de deux (`Dictionary.learnedWordUsage` : vaut aussi pour les
+   fautes déjà apprises).
+3. **Faute sur un mot rare démentie par le mot précédent** (français, `fixesRareNeighbours`) : « pour el » -> « le », « va fair » ->
+   « faire », « et mas » -> « pas », « donc kl » -> « il », « viens dr » -> « de », « demain maton » -> « matin », « l'autre foos » ->
+   « fois », « peux daire » -> « faire » (pas « d'aire »). Le voisin doit être 100 fois plus fréquent et attendu après le mot précédent
+   (20 paires au moins dans les bigrammes, 20 fois plus que le mot tapé).
+4. **Inversion à côté d'un accent** (toutes les langues à accents) : `TrieSearch.isSwapAt` compare les lettres nues ; « derneire » ->
+   « dernière », « premeire » -> « première », « maneire » -> « manière » (avant : « dernier », « premier », « majeure »). Banc : de
+   +1,5 à +4 points sur les fautes d'accent de toutes ces langues.
+5. **Lettre en trop au début** (toutes les langues) : « itoi » -> « toi » (pas « ito ») quand le mot sans sa première lettre est 1 000
+   fois plus fréquent que le gagnant.
+6. **Élision dont le mot porte une faute** (français, italien) : « cedt » -> « c'est » (pas « cet »), quand la forme élidée est 10 fois
+   plus fréquente et que le mot précédent ne préfère pas le gagnant (« je sios » reste « sois », pas « s'ils »).
+
+Non corrigés : faute à deux touches contre une faute à une touche (« trocuer » -> « trouer », « olimes » -> « limes », « daore » ->
+« adore »), participes après un nom (« produits portés », « poing levé »), « rmoi » (« roi » : « moi » n'est que 26 fois plus courant),
+mots trop abîmés (« redbuvblz », « tournun » pour « tout un »).
+
 ## Fichiers à retirer quand le journal ne sert plus
 
 - `core` : paquet `fr.junade.taipo.journal` (et ses tests), `bench/JournalAnalysis.kt`, `TypedTouches.allOffsets`. `DecisionTrace`
