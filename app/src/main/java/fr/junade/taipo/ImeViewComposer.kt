@@ -301,6 +301,12 @@ class ImeViewComposer(
             host.playBarButtonSound()
             host.openAppHome()
         }
+        for (journal in correctionBar.journalButtons) {
+            journal.listener = {
+                host.playBarButtonSound()
+                fr.junade.taipo.diagnostic.JournalNoteActivity.open(context)
+            }
+        }
         correctionBar.setOnPasteClickListener {
             clipboard.onPasteTapped()
         }

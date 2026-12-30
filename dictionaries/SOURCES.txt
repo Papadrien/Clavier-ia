@@ -264,3 +264,9 @@ noms écrits à la main dans tools/modern-words/ (abréviations de messagerie à
 Banc (courants / variés) : fautes bien corrigées 92,36 -> 93,34 % / 92,43 -> 93,07 % ; mal corrigées 4,67 -> 3,79 % / 5,59 -> 4,96 % ;
 phrases justes changées 0. Reculs : fautes en phrase mal corrigées 3,21 -> 3,57 %, complétion malgré une faute 88,4 -> 87,3 %.
 Le banc compte désormais la majuscule d'un nom comme juste dans toutes les langues. Bigrammes non reconstruits. Autres langues : non faites.
+
+== app/src/main/assets/dictionaries/english-words.txt : mots anglais courants — 23/12/2026 (tools/english-words/build.sh) ==
+Tirés de en.txt (cette liste-ci, aucune source extérieure) : 4 lettres ou plus, lettres a-z seules, au moins 500 occurrences, soit
+23 912 mots. Chargés dans toutes les langues sauf l'anglais : un mot de cette liste absent de la liste de la langue (« release »,
+« born ») est gardé tel quel, sauf accent oublié sur un mot courant de la langue (« credit » -> « crédit ») ou faute d'une lettre sur
+un mot de la langue plus fréquent (« come » -> « comme »). Journal de frappe du 23/12/2026.

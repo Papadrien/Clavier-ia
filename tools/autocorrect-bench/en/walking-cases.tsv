@@ -1,0 +1,22 @@
+# Walking typing (step 1 of the 18/12/2026 plan, docs/autocorrection-bench.md): category<TAB>typed text<TAB>expected text.
+# Same rules as context-cases.tsv. Categories: apostrophe (missing apostrophe + typo), space (letter next to the space bar instead of
+# the space, or missing space), two (two finger slips in a short word). Failing cases are targets of the new engine (baseline.txt).
+apostrophe	we dpnt know	we don't know
+apostrophe	cabt wait	can't wait
+apostrophe	didbt see	didn't see
+apostrophe	thsts fine	that's fine
+apostrophe	doesbt work	doesn't work
+apostrophe	isbt it	isn't it
+space	seebyou	see you
+space	thankbyou	thank you
+space	goodnmorning	good morning
+space	howbare you	how are you
+space	whatnis this	what is this
+space	comenhere	come here
+space	rightnnow	right now
+two	plwasr	please
+two	thsnkx	thanks
+two	jelli	hello
+two	agsun	again
+two	wirls	world
+two	nrvwr	never

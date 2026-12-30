@@ -231,6 +231,28 @@ class KeyProximity private constructor(
     /** Vrai si la position des appuis peut être jugée (géométrie du clavier connue). */
     val hasGeometry: Boolean get() = centers.isNotEmpty()
 
+    // Accès du moteur TRIE (étape 2 du plan du 18/12/2026, voir fr.junade.taipo.dictionary.search.TouchModel) : mêmes règles que
+    // [editCost] et [touchPenalty], sans rien changer à leur comportement.
+
+    /** Coût d'une lettre oubliée dans le mot tapé (échelle de [editCost]). */
+    internal val missingCost: Int get() = missingLetterCost
+
+    /** Coût de la lettre [index] de [typed] si elle est en trop (échelle de [editCost]). */
+    internal fun extraLetterCost(typed: String, index: Int): Int = extraCost(typed, index)
+
+    /** Coût de lire [candidateChar] à la place de [typedChar] (échelle de [editCost]). */
+    internal fun replacementCost(typedChar: Char, candidateChar: Char): Int = substitutionCost(typedChar, candidateChar)
+
+    /** Log-vraisemblance perdue en lisant [replacement] pour un appui de [typed] décalé de [offset] (voir [touchPenalty]). */
+    internal fun replacementLoss(typed: Char, replacement: Char, offset: TypedTouches.Offset?, rowHeight: Float): Double =
+        substitutionPenalty(typed, replacement, offset, rowHeight)
+
+    /** Vrai si [c] (minuscule) a sa propre touche sur la disposition (å, ö, ñ...), et non une bulle d'accents. */
+    internal fun hasOwnKey(c: Char): Boolean = c in centers
+
+    /** Coût d'une inversion de deux lettres voisines (échelle de [editCost]). */
+    internal val swapCost: Int get() = COST_PROBABLE
+
     companion object {
         /** Caractère de la barre d'espace dans les rangées de [fromRows]. */
         const val SPACE = ' '

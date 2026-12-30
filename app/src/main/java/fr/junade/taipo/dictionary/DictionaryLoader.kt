@@ -5,6 +5,8 @@ import fr.junade.taipo.AppLog
 import fr.junade.taipo.KeyboardLanguage
 import fr.junade.taipo.KeyboardPreferences
 import fr.junade.taipo.Sections
+import fr.junade.taipo.dictionary.search.SearchEngine
+import fr.junade.taipo.dictionary.search.SearchSettings
 import fr.junade.taipo.traced
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -119,7 +121,12 @@ object DictionaryLoader {
                 proximityOf(context, language),
                 confidence = confidenceOf(language),
                 accentPolicy = accentPolicyOf(language),
-            )
+                search = searchOf(context, language),
+                foreignWords = englishWordsFor(context, language),
+            ).also {
+                it.warmSearchIndex()
+                it.warmUp()
+            }
         } catch (e: java.io.IOException) {
             AppLog.w(TAG, "liste de démarrage $language illisible", e)
             return false
@@ -134,6 +141,15 @@ object DictionaryLoader {
      */
     fun evict(language: KeyboardLanguage) {
         cache.remove(language)
+    }
+
+    /**
+     * Oublie tous les dictionnaires chargés (listes complètes et de démarrage) : relus au prochain préchargement. Appelé quand le
+     * moteur de recherche change (build debug, [KeyboardPreferences.isTrieSearchEnabled]).
+     */
+    fun evictAll() {
+        cache.clear()
+        starters.clear()
     }
 
     /** Charge (si besoin) et renvoie le dictionnaire : bloquant, à appeler hors du thread principal. */
@@ -205,6 +221,15 @@ object DictionaryLoader {
         return Dictionary.withFrequencies(emptyMap(), inflectionsFor(language), 0L, proximityOf(context, language))
     }
 
+    /**
+     * Moteur de recherche des corrections de [language] (étape 4 du plan du 18/12/2026) : le nouveau ([SearchEngine.TRIE]), sauf si
+     * le build debug a choisi l'ancien ([KeyboardPreferences.isTrieSearchEnabled]). Lettres voisines de l'espace lues dans la géométrie.
+     */
+    private fun searchOf(context: Context, language: KeyboardLanguage): SearchSettings {
+        val engine = if (KeyboardPreferences(context).isTrieSearchEnabled) SearchEngine.TRIE else SearchEngine.LEGACY
+        return SearchSettings.forLanguage(language, engine)
+    }
+
     /** Proximité des touches de la disposition choisie pour [language] dans les paramètres. */
     private fun proximityOf(context: Context, language: KeyboardLanguage): KeyProximity =
         KeyProximityFactory.forLanguage(language, KeyboardPreferences(context).letterArrangementOf(language))
@@ -231,7 +256,7 @@ object DictionaryLoader {
         // Proximité des touches de la disposition de la langue : départage les corrections à distance égale.
         val proximity = phase(timings, "proximité") { proximityOf(context, language) }
         val ngrams = phase(timings, "bigrammes") { readBigrams(context, language) }
-        return phase(timings, "construction") {
+        val dictionary = phase(timings, "construction") {
             Dictionary.withFrequencies(
                 frequencies,
                 inflectionsFor(language),
@@ -241,7 +266,28 @@ object DictionaryLoader {
                 confidence = confidenceOf(language),
                 accentPolicy = accentPolicyOf(language),
                 ngrams = ngrams,
+                search = searchOf(context, language),
+                foreignWords = phase(timings, "mots anglais") { englishWordsFor(context, language) },
             )
+        }
+        // Arbre du nouveau moteur de recherche construit ici, hors du thread principal (étape 6 du plan du 18/12/2026).
+        phase(timings, "arbre de recherche") { dictionary.warmSearchIndex() }
+        // Première correction et première bande préparées ici aussi (index paresseux, compilation du code).
+        phase(timings, "préchauffage") { dictionary.warmUp() }
+        return dictionary
+    }
+
+    /**
+     * Mots anglais courants gardés tels quels dans les autres langues (`assets/dictionaries/english-words.txt`, voir
+     * tools/english-words/build.sh) ; aucun pour l'anglais, ou si le fichier est illisible.
+     */
+    private fun englishWordsFor(context: Context, language: KeyboardLanguage): Map<String, Long> {
+        if (language == KeyboardLanguage.EN) return emptyMap()
+        return try {
+            Dictionary.parseFrequencyBytes(context.assets.open(ENGLISH_WORDS_ASSET).use { it.readBytes() })
+        } catch (e: java.io.IOException) {
+            AppLog.w(TAG, "mots anglais illisibles : aucun gardé tel quel", e)
+            emptyMap()
         }
     }
 
@@ -339,4 +385,7 @@ object DictionaryLoader {
     /** Estimation de la taille de la table : environ 35 octets de fichier par mot gardé (liste française, seuil 5). */
     private const val BYTES_PER_KEPT_ENTRY = 35L
     private const val STARTER_ENTRIES = 40_000
+
+    /** Mots anglais courants gardés dans les autres langues (voir [englishWordsFor]). */
+    private const val ENGLISH_WORDS_ASSET = "dictionaries/english-words.txt"
 }

@@ -36,3 +36,11 @@ textes dans `strings.xml` (clés `licenses_*`, EN + FR). **Ajouter une dépendan
 - **CC BY-SA 4.0 et partage à l'identique** : la mention dit que les listes adaptées sont partagées sous CC BY-SA 4.0. Ce que
   cela implique pour le reste de l'app (et le statut des sous-titres d'origine) est une question juridique : avis d'un juriste.
 - Hors écran, non traités : bibliothèque Play In-App Review (conditions Google), emojis (liste maintenue à la main).
+
+## Moteur de recherche TRIE de l'autocorrection (18/12/2026)
+Le moteur `fr.junade.taipo.dictionary.search` (`WordTrie`, `TouchModel`, `TrieSearch`, étape 2 de
+`docs/plan-autocorrection-frappe-en-marchant.md`) suit la **méthode** du moteur d'AOSP LatinIME (Apache 2.0) : arbre de lettres
+parcouru avec un coût à chaque pas, accents hors distance, coupure sur l'espace. **Aucun code n'en est repris** : tout est écrit en
+Kotlin pour Taipo, d'où aucune entrée dans `LicenseNotices`. Si du code de LatinIME est un jour adapté (par exemple en C++ à l'étape 6),
+ajouter alors sa mention (Apache 2.0, fichier NOTICE). Jamais de code de HeliBoard ni d'OpenBoard (GPL), ni de FUTO, et aucun
+dictionnaire venu d'ailleurs.

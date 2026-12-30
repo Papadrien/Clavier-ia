@@ -25,6 +25,11 @@ appris : ni habitudes, ni dictionnaire personnel. Tirages reproductibles (graine
 | `bande.typos.<jeu>.rattrapage.ok` | fautes de `typos.*` mal ou non corrigées dont le bon mot est quand même dans la bande juste avant l'espace (03/12/2026) | plus haut = mieux |
 | `bande.fautes.ok`, `bande.fautes.rattrapage.ok` | fautes des phrases mises de côté : bon mot dans la bande avant l'espace ; et, parmi celles mal ou non corrigées, part que la bande rattrape (03/12/2026) | plus haut = mieux |
 | `frappe.<jeu>.ok / missed / wrong` | 2 000 mots tapés avec un doigt imprécis sur la disposition de la langue (appuis gaussiens autour du centre de la touche visée, dans les deux directions) dont au moins un appui tombe sur une autre touche, corrigés avec la position des appuis ; `frappe.<jeu>.sansPosition.*` : les mêmes, sans la position (04/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `marche.deux.<jeu>.ok / missed / wrong` | 2 000 mots de 3 à 7 lettres abîmés par **deux** fautes de doigt (touche voisine pondérée comme un appui gaussien d'écart-type 0,4, lettre oubliée, doublée, inversion), à distance exacte 2, sans mot précédent ; sous-totaux `.3-4`, `.5`, `.6-7` par longueur du mot visé (frappe en marchant, 18/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `marche.frappe.<jeu>.*` | la simulation de `frappe.*` avec un écart-type 1,6 fois plus grand (0,4 largeur de touche), avec et sans position des appuis (18/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `accentfaute.deux.<jeu>.ok / missed / wrong` | mot à accent ou à apostrophe tapé sans eux, plus **deux** touches voisines ratées (« dpnr » pour « don't ») ; mots d'au moins 4 lettres une fois tapés ainsi ; une lettre qui a sa touche (å, ä, ö, æ, ø, ñ) n'est pas un accent (18/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `marche.espace.lettre / oubli .ok / missed / wrong` | 1 000 paires de mots consécutifs où l'espace est remplacée par une lettre voisine de la barre d'espace (« jesuisnla »), et 300 où elle est oubliée (« bonjourtoi ») ; attendu : les deux mots séparés (18/12/2026) | `ok` plus haut, `wrong` plus bas |
+| `marche.cas.<catégorie>.ok` | cas fixes de `walking-cases.tsv` (fr, en, de, es, it), frappés mot par mot comme `contexte.*` (18/12/2026) | plus haut = mieux |
 | `prediction.motSuivant.ok` | mots de 6 lettres et plus des phrases mises de côté proposés après l'espace qui les précède, avant toute lettre, sans habitudes (bigrammes livrés, 03/12/2026) | plus haut = mieux |
 
 Deux jeux de mots : **courants** (tirés au prorata de la fréquence : ce que l'on tape vraiment) et **varies** (tirés
@@ -44,20 +49,42 @@ kotlinc core/src/main/kotlin core/src/test/kotlin/fr/junade/taipo/bench/Autocorr
 java -cp bench.jar fr.junade.taipo.bench.AutocorrectBenchKt
 ```
 
-`--write-baseline` enregistre une nouvelle référence dans `tools/autocorrect-bench/baseline.txt`. Environ 10 secondes.
+`--lang=<code>` choisit la langue (fr par défaut ; en, es, de, it, pt, nl, pl, ro, cs, hu, sv, da, nb, fi), avec la disposition
+d'origine de la langue. Depuis l'étape 4 de la frappe en marchant (18/12/2026), le banc mesure **le nouveau moteur de recherche**
+(`SearchEngine.TRIE`), comme l'application : compter 3 à 4 minutes par langue sur un PC à 4 cœurs, les 15 langues en parallèle en
+environ 16 minutes. Sur une console qui n'est pas en UTF-8, ajouter `-Dstdout.encoding=UTF-8` pour voir les accents.
+
+`--write-baseline` enregistre une nouvelle référence dans `tools/autocorrect-bench/baseline.txt` (ou `<code>/baseline.txt`).
+
+`--engine=legacy` mesure le moteur de recherche d'origine, sur les mêmes tirages, le temps qu'il reste dans le code (une version, en
+debug) ; avec `--write-baseline`, sa référence va dans `baseline-engine-legacy.txt` (ou `<code>/baseline-engine-legacy.txt`), que
+`AutocorrectBaselineTest` ne vérifie pas. Environ 1 min 30 par langue. Avant l'étape 4, c'était l'inverse : moteur d'origine par
+défaut et `--engine=trie` pour le nouveau (référence `baseline-trie.txt`, devenue `baseline.txt`).
+
+`--latency` ne mesure que les temps du moteur sur cette machine (étape 6 de la frappe en marchant, 20/12/2026) : construction et
+mémoire de l'arbre, puis p50, p95, p99 et max de la correction (une faute, deux fautes, mots collés) et de la bande (début de mot, mot
+faux), sur des tirages fixes de mots fréquents (`LatencyBench`). Environ une minute par langue ; se combine avec `--lang` et
+`--engine=legacy`. Ces chiffres comparent deux versions du moteur ; les seuils du plan se vérifient sur téléphone (voir la section
+« étape 6 » plus bas).
 
 Dans Gradle : `AutocorrectBaselineTest` (module `core`) relance le banc et échoue si l'une des mesures se dégrade par
 rapport à la référence (tolérance 0,05 point), si un cas de contexte qui passait échoue, ou si une phrase juste est
 changée. Une amélioration ne le fait pas échouer. Il est ignoré si `dictionaries/fr.txt` ou la référence sont
-introuvables. Il ajoute une dizaine de secondes aux tests du module `core`.
+introuvables. Les 15 langues ajoutent environ 11 minutes aux tests du module `core` (mesuré le 18/12/2026 sur 4 cœurs : 1 min 30 pour
+le français, contre 55 s avant les mesures de frappe en marchant).
 
 **Changer la référence** : seulement après une phase voulue, en relançant avec `--write-baseline` et en relisant la
 différence de `baseline.txt` ; jamais pour faire passer une régression.
 
 ## Jeux de test
 
-- `tools/autocorrect-bench/sentences-ok.txt` : 136 phrases françaises justes, dont les pièges (a/à, ou/où, la/là,
-  homophones corrects, élisions, traits d'union, ligatures).
+- `tools/autocorrect-bench/sentences-ok.txt` : 214 phrases françaises justes, dont les pièges (a/à, ou/où, la/là,
+  homophones corrects, élisions, traits d'union, ligatures) et, depuis le 18/12/2026, des mots en n, b, v, c que la coupure d'un
+  mot en deux ne doit jamais séparer (« bonne », « avance », « combien », « canne », « vivant ») ; mêmes ajouts en en, de, es, it.
+- `tools/autocorrect-bench/walking-cases.tsv` (et `en/`, `de/`, `es/`, `it/`) : une vingtaine de cas fixes de frappe en marchant
+  par langue (« lecple » → « l'école », « jesuisnla » → « je suis là », « seebyou » → « see you »), même format que
+  `context-cases.tsv`. Les cas en échec sont dans la référence, préfixés `marche:` : un cas qui passait et ne passe plus fait
+  échouer `AutocorrectBaselineTest`.
 - `tools/autocorrect-bench/context-cases.tsv` : 128 cas « phrase fautive → phrase attendue » répartis en catégories :
   a/à, ou/où, la/là, participe, ce/se, on/ont, son/sont, c'est/s'est, leur/leurs, ça/sa, et/est, peu/peut, accents,
   ligatures, trait d'union, noms, fautes de frappe. Y figurent les cas signalés le 10/10/2026. Ajouter un cas = ajouter une
@@ -772,3 +799,517 @@ Saisie intelligente, actif par défaut) la coupe pour comparer les deux autocorr
 Limites : les appuis simulés sont sans biais (le vrai pouce tombe souvent un peu bas ou de côté) ; un appui hors des rangées de lettres est
 ramené à la rangée la plus proche (pas d'espace ni de rangée de chiffres simulées) ; un appui sur Maj ou Effacer compte pour la lettre la
 plus proche. À valider sur appareil.
+
+## Frappe en marchant, étape 1 : chiffres de départ (18/12/2026)
+
+Étape 1 du plan « nouveau moteur d'autocorrection pour la frappe en marchant » (`docs/plan-autocorrection-frappe-en-marchant.md`) :
+mesurer ce que le moteur rate quand on tape en marchant, d'une main, **sans rien changer au moteur**. Nouvelles mesures (voir le tableau
+du début) : `marche.deux.*`, `marche.frappe.*`, `accentfaute.deux.*`, `marche.espace.*`, `marche.cas.*`. Toutes tournent dans les 15 langues,
+avec la disposition d'origine de chaque langue (AZERTY en français ; QWERTZ en de, cs, hu ; QWERTY nordique en sv, da, nb, fi ; QWERTY
+avec Ñ en espagnol ; QWERTY sinon). Graines fixes, distinctes de celles des mesures existantes : **toutes les mesures déjà en référence
+sont identiques**, dans les 15 langues (vérifié valeur par valeur ; les références n'ont reçu que des lignes ajoutées).
+
+Choix de la simulation :
+
+- **Touche voisine ratée** (`marche.deux`, `accentfaute.deux`) : une voisine de la lettre visée (`KeyProximity.neighborsOf`), tirée avec le
+  poids d'un appui gaussien d'écart-type 0,4 largeur de touche (celui de `marche.frappe`) centré sur la touche visée, rangées 1,25 fois
+  plus hautes que larges. Une voisine de la même rangée est donc 6 à 12 fois plus probable qu'une voisine de la rangée d'à côté.
+- **Lettres voisines de l'espace** (`marche.espace.lettre`) : lues dans la géométrie, jamais une liste fixe. Le banc ajoute sous les
+  rangées de lettres la rangée du bas de Taipo (`KeyboardLayout.punctuationRowWith` : ?123, virgule, emoji, espace de 4,06 unités, point,
+  Entrée) et garde les lettres que `KeyProximity.isNextToSpace` déclare voisines de l'espace. Poids : la largeur de touche au-dessus de la
+  barre, au moins 0,25. AZERTY : c, v, b, n (1), x (0,25). QWERTY et QWERTZ : c, v, b (1), n (0,96), x et m (0,25). Nordique (11 touches,
+  espace plus large) : c, v, b, n (1), x (0,60), m (0,46). La virgule n'est pas voisine de l'espace (l'emoji les sépare), et l'apostrophe
+  AZERTY, qui l'effleure, n'est pas une lettre : aucune n'est tirée.
+- **Paires de mots** (`marche.espace`) : deux mots consécutifs connus du dictionnaire, tirés des phrases mises de côté
+  (`heldout/<code>.txt`). **L'allemand et l'espagnol n'en ont pas** (pas de bigrammes, donc pas de phrases mises de côté) : leurs paires
+  viennent de leurs phrases justes (648 paires en allemand, 462 en espagnol, contre 1 453 à 13 346 ailleurs). Corrigé avec le mot qui
+  précède la paire, sans position des appuis.
+- **Accent oublié** (`accentfaute.deux`) : un caractère qui a sa propre touche (å, ä, ö, æ, ø en nordique, ñ en espagnol) est une lettre,
+  pas un accent, et n'est pas retiré. Le finnois n'a donc aucun mot à tirer (ses ä et ö ont leur touche, pas d'apostrophe) : pas de mesure.
+  Les mots trop courts une fois tapés sans accent ni apostrophe (moins de 4 lettres, comme « n'ai » tapé « bqi ») sont écartés : avec
+  deux lettres fausses sur trois, aucun clavier ne retrouve le mot.
+- **Cas fixes** : fr, en, de, es, it, une vingtaine chacun. Phrases justes ajoutées (mots en n, b, v, c) : 8 en français, 6 en en, de,
+  es, it. Aucune n'est changée aujourd'hui (`phrases.justes.changees` reste à 0 partout).
+
+### Chiffres de départ (moteur actuel, en %)
+
+Deux fautes dans un mot court, et frappe imprécise :
+
+| Langue | `marche.deux.courants` ok / wrong | `marche.deux.varies` | dont 3-4 lettres (courants) | 5 lettres | 6-7 lettres | `marche.frappe.courants` sans → avec position (ok) | `.wrong` avec position |
+|---|---|---|---|---|---|---|---|
+| fr | 29,9 / 40,4 | 45,9 / 31,2 | 4,7 / 57,0 | 29,4 / 36,5 | 62,0 / 22,2 | 62,8 → 62,7 | 15,1 |
+| en | 24,9 / 43,9 | 40,5 / 30,9 | 5,1 / 57,9 | 33,8 / 35,0 | 65,2 / 17,4 | 59,9 → 59,6 | 17,0 |
+| es | 43,0 / 38,8 | 50,6 / 33,8 | 19,3 / 54,2 | 40,9 / 41,9 | 66,0 / 22,7 | 66,0 → 66,3 | 16,0 |
+| de | 35,2 / 55,6 | 50,6 / 45,8 | 16,2 / 68,2 | 40,7 / 53,7 | 65,8 / 34,0 | 60,0 → 59,5 | 21,1 |
+| it | 33,6 / 36,0 | 45,2 / 26,9 | 3,1 / 58,9 | 25,6 / 36,5 | 63,4 / 16,7 | 62,9 → 63,5 | 15,2 |
+| pt | 29,4 / 35,7 | 44,8 / 27,5 | 3,4 / 53,1 | 31,6 / 32,3 | 61,4 / 15,9 | 62,8 → 62,5 | 12,2 |
+| nl | 23,6 / 47,3 | 42,0 / 29,9 | 3,7 / 64,2 | 31,0 / 36,1 | 58,9 / 20,4 | 61,9 → 62,0 | 17,6 |
+| pl | 36,9 / 27,4 | 50,0 / 21,4 | 4,2 / 50,1 | 30,6 / 21,8 | 67,9 / 11,2 | 70,8 → 71,2 | 7,9 |
+| ro | 33,5 / 35,0 | 44,6 / 26,6 | 4,8 / 52,4 | 33,2 / 30,6 | 65,6 / 18,5 | 64,4 → 65,0 | 14,2 |
+| cs | 33,9 / 32,2 | 49,4 / 20,3 | 5,9 / 52,8 | 30,4 / 27,4 | 66,2 / 13,8 | 69,0 → 69,2 | 10,1 |
+| hu | 34,5 / 31,3 | 47,8 / 23,8 | 5,1 / 52,4 | 32,6 / 25,3 | 65,4 / 13,8 | 67,7 → 67,7 | 11,2 |
+| sv | 19,6 / 46,9 | 40,3 / 30,9 | 2,8 / 61,2 | 24,4 / 36,2 | 54,6 / 22,4 | 58,8 → 59,6 | 17,2 |
+| da | 20,6 / 47,0 | 39,4 / 31,8 | 2,8 / 60,3 | 26,5 / 39,0 | 56,7 / 22,9 | 55,4 → 55,1 | 17,9 |
+| nb | 21,6 / 47,9 | 39,3 / 31,4 | 3,0 / 62,7 | 26,0 / 38,2 | 57,3 / 23,6 | 54,6 → 55,3 | 18,0 |
+| fi | 34,5 / 35,5 | 41,2 / 27,9 | 4,7 / 50,8 | 25,9 / 39,6 | 58,1 / 23,5 | 59,7 → 59,8 | 12,8 |
+
+Accent ou apostrophe oubliés avec deux touches ratées, espace ratée, cas fixes :
+
+| Langue | `accentfaute.deux.courants` ok / wrong | `accentfaute.deux.varies` | `marche.espace.lettre` ok / missed / wrong | `marche.espace.oubli` ok / missed / wrong | `marche.cas.total.ok` |
+|---|---|---|---|---|---|
+| fr | 15,9 / 43,3 | 42,5 / 30,6 | 0,0 / 45,4 / 54,6 | 0,0 / 27,3 / 72,7 | 28,6 |
+| en | 0,2 / 45,6 | 3,3 / 71,3 | 0,0 / 54,9 / 45,1 | 0,0 / 31,0 / 69,0 | 15,8 |
+| es | 27,9 / 44,4 | 47,4 / 33,8 | 0,0 / 46,3 / 53,7 | 0,0 / 28,0 / 72,0 | 42,1 |
+| de | 17,8 / 55,1 | 17,0 / 21,5 | 0,0 / 84,4 / 15,6 | 0,0 / 63,0 / 37,0 | 42,1 |
+| it | 38,1 / 37,6 | 58,7 / 22,1 | 0,0 / 50,9 / 49,1 | 0,0 / 32,7 / 67,3 | 55,0 |
+| pt | 24,3 / 35,4 | 52,3 / 22,7 | 0,0 / 52,3 / 47,7 | 0,0 / 30,7 / 69,3 | — |
+| nl | 66,3 / 18,1 | 59,5 / 22,9 | 0,0 / 50,8 / 49,2 | 0,0 / 46,0 / 54,0 | — |
+| pl | 50,1 / 18,5 | 68,6 / 14,0 | 0,0 / 63,2 / 36,8 | 0,0 / 43,3 / 56,7 | — |
+| ro | 34,7 / 33,2 | 60,2 / 21,4 | 0,0 / 48,5 / 51,5 | 0,0 / 29,0 / 71,0 | — |
+| cs | 41,4 / 23,0 | 57,1 / 19,1 | 0,0 / 63,6 / 36,4 | 0,0 / 46,7 / 53,3 | — |
+| hu | 53,7 / 17,3 | 70,8 / 12,3 | 0,0 / 62,6 / 37,4 | 0,0 / 50,3 / 49,7 | — |
+| sv | 9,5 / 31,9 | 21,8 / 36,2 | 0,0 / 52,2 / 47,8 | 0,0 / 31,7 / 68,3 | — |
+| da | 2,7 / 49,9 | 6,8 / 51,6 | 0,0 / 54,6 / 45,4 | 0,0 / 34,7 / 65,3 | — |
+| nb | 9,8 / 41,1 | 14,0 / 42,7 | 0,0 / 49,7 / 50,3 | 0,0 / 32,0 / 68,0 | — |
+| fi | — / — | — / — | 0,0 / 78,5 / 21,5 | 0,0 / 62,7 / 37,3 | — |
+
+Cas fixes par catégorie (réussis, en %) :
+
+| Langue | Élision / apostrophe | Accent | Espace | Deux fautes |
+|---|---|---|---|---|
+| fr | 33,3 | 75,0 | 0 | 20,0 |
+| en | 16,7 (apostrophe) | – | 0 | 33,3 |
+| es | – | 66,7 | 0 | 66,7 |
+| de | – | 71,4 (umlaut) | 0 | 50,0 |
+| it | 100 | 75,0 | 0 | 66,7 |
+
+### Ce que montrent ces chiffres
+
+1. **Deux fautes dans un mot court : presque jamais corrigées.** Sur les mots courants de 3 ou 4 lettres, 2,8 à 5,9 % seulement sont
+   retrouvés (16 à 19 % en allemand et en espagnol), et plus de la moitié sont **remplacés par un autre mot** (50 à 68 %). C'est ce
+   qu'annonçait le plan : `maxDistanceForLength` ne cherche qu'une erreur sous 5 lettres, et `twoEditsMinLengthWithoutContext` bloque les
+   corrections à deux erreurs sous 6 lettres sans mot précédent. À 5 lettres, 24 à 41 % ; à 6-7 lettres, 55 à 66 %, loin des 84 à 94 %
+   de `longues.*.deux` (mots de 8 lettres et plus).
+2. **Doigt imprécis :** avec un écart-type 1,6 fois plus grand, les mots fautifs courants bien corrigés tombent de 88 à 95 %
+   (`frappe.*`) à 55 à 71 % (`marche.frappe.*`), et les mauvaises corrections passent de 2 à 8 % à 8 à 21 %. La position des appuis n'apporte presque
+   rien à ce niveau (de -0,5 à +0,8 point) : elle départage des candidats que la recherche trouve déjà, elle n'en fait pas trouver.
+3. **Accent ou apostrophe oubliés avec deux touches ratées :** très mal en anglais (0,2 % des mots courants : « dpnr » pour « don't »)
+   et en danois (2,7 %), mal en français (15,9 %) et en allemand (17,8 %). Les langues où le banc du 19/11/2026 a activé la recherche sans
+   accents (pl, cs, hu, nl, ro, it) font mieux (35 à 66 %).
+4. **Espace ratée : jamais corrigée** (0 % partout, aucune logique ne coupe un mot), et le plus souvent **remplacée par un seul mot faux**
+   (« offronscla » → « offrons », « ilvcrie » → « Illyrie ») : 36 à 55 % des espaces remplacées par une lettre, 50 à 73 % des espaces
+   oubliées. L'allemand (16 et 37 %) et le finnois (22 et 37 %) laissent plus souvent le mot tel quel, comme un composé inconnu : c'est
+   le danger, noté par le plan, de couper des composés justes.
+5. **Cas fixes :** aucun cas d'espace ne passe (0 sur 32), les cas à deux fautes passent de 20 % (fr) à 67 % (es, it).
+
+Référence régénérée pour les 15 langues (`--write-baseline`) : `AutocorrectBaselineTest` garde désormais ces chiffres, et chaque cas fixe
+qui passe aujourd'hui. Le moteur n'a pas changé.
+
+## Frappe en marchant, étape 2 : nouveau moteur de recherche, premiers chiffres (18/12/2026)
+
+Étape 2 du plan (`docs/plan-autocorrection-frappe-en-marchant.md`) : un nouveau moteur de recherche des candidats, à côté de l'ancien,
+dans le paquet `fr.junade.taipo.dictionary.search` de `:core`. **L'application garde le moteur d'origine** (`SearchEngine.LEGACY` par
+défaut, `DictionaryLoader` inchangé) ; le banc mesure le nouveau avec `--engine=trie`. Les références du moteur d'origine sont
+**identiques** dans les 15 langues (aucun fichier `baseline.txt` modifié, `AutocorrectBaselineTest` passe).
+
+Ce que fait le moteur TRIE :
+
+- **`WordTrie`** : arbre de lettres en tableaux plats (`CharArray`, `IntArray`, `LongArray`) des mots proposables et des prénoms rares,
+  indexé par la forme **nue** (sans accents ni apostrophe, sauf les lettres qui ont leur propre touche : å, ä, ö, æ, ø, ñ, lues dans la
+  géométrie). La forme réelle est à la feuille ; chaque nœud garde la fréquence maximale de son sous-arbre.
+- **`TouchModel`** : coût de chaque pas dans l'unité de `KeyProximity.editCost` (2 = faute probable, 4 = quelconque). Avec la position de
+  l'appui, le remplacement d'une lettre coûte en plus la log-vraisemblance perdue (gaussienne de `KeyProximity`), divisée par
+  `CandidateScore.COST` : le score final vaut celui de l'ancien moteur (`editCost` + `touchPenalty`) pour un même alignement, sans compter
+  la position deux fois.
+- **`TrieSearch`** : descente de l'arbre avec une ligne de programmation dynamique par profondeur (lettre lue, remplacée, oubliée, en
+  trop, inversion). Budget de coût 4,5 (3 lettres ou moins), 8,5 (4 à 8), 12,5 (9 et plus) ; au plus 2 fautes jusqu'à 8 lettres, 3
+  au-delà. Accents et apostrophe : 0 faute, seulement `AccentPolicy.missingAccentCost` par différence (1 là où l'accent est léger, 2
+  ailleurs). Branches coupées quand leur meilleur score possible (fréquence maximale du sous-arbre, coût minimal, bonus de contexte
+  maximal) ne peut plus entrer parmi les deux premiers du concours (pas avec des habitudes actives).
+- **Coupures** (`TrieSearch.splits`) : deux ou trois mots, sur une espace oubliée (coût 3 ; 8 dans les langues à composés : de, nl, sv,
+  da, nb, fi, hu) ou sur une lettre voisine de la barre d'espace (coût 2, ou 3 dans ces langues ; jusqu'à moitié prix pour un appui vers
+  le bas de la touche, jusqu'à 1,5 fois vers le haut). Une partie de 3 lettres ou moins est exacte (accents près), au-delà une faute
+  probable est admise ; une partie d'une lettre doit être un mot courant. Élision oubliée (fr, it) : « l », « d », « qu »... suivi d'un
+  mot qui commence par une voyelle ou un h, coût 0,5.
+- **Score** : celui de `CandidateScore` (fréquence, habitudes, inversion, mot personnel) moins `COST` fois le coût du chemin, plus le
+  bigramme ; pour une coupure, somme des ln(1 + fréquence) des mots, moins ln(total) par mot ajouté, plus bigramme (mot précédent,
+  premier mot) et bigrammes entre les mots. Même `CandidateContest`, même décision qu'aujourd'hui (aucun seuil n'a changé).
+
+Écarts au plan, voulus :
+
+- **Parcours en profondeur avec budget** au lieu d'une file de priorité plafonnée : même ensemble de candidats dans le budget, résultat
+  sans dépendance à l'ordre ni au plafond. La coupe par fréquence maximale du sous-arbre tient lieu de plafond.
+- **Élision par coupure** (« l' » + mot, apostrophe ajoutée) au lieu d'entrées élidées ajoutées à l'arbre : les bigrammes livrés ne
+  contiennent presque aucune forme élidée (« l'école » n'y est jamais, seuls les mots du vocabulaire y sont comptés), la liste aurait été
+  vide. L'apostrophe compte pour **une faute** dans le concours, par prudence : sans cela, « l' » + un mot à une faute passerait devant
+  tout mot seul à une faute.
+- **Pas de coupure quand un mot seul est déjà à une faute probable** (coût 2 au plus) : une coupure compte au moins une faute, et le
+  parcours des parties coûte autant que la recherche elle-même.
+- **Recherche à trois erreurs de l'ancien moteur** (`CorrectionConfidence.longWordDistance`) : pas lancée avec TRIE, dont le budget admet
+  déjà trois fautes au-delà de 8 lettres (le plan demande de noter ce que le nouveau moteur remplace).
+- **Lettres voisines de l'espace au banc** : la géométrie du banc n'a pas la rangée du bas ; elles viennent des lettres tirées par
+  `marche.espace` (`SearchSettings.spaceNeighbors`). L'application les lit dans la géométrie (`KeyProximity.isNextToSpace`).
+
+Remplacement à deux mots dans l'application (point 6 du plan), vérifié dans le code : l'annulation (`FieldUndo.replace`) retrouve le
+texte inséré par son contenu, et le rétablissement par Supprimer (`TaipoIme`, `PromptKeyHandler`) compare `corrected + boundary` au texte
+avant le curseur : une espace dans la correction ne gêne ni l'un ni l'autre. La majuscule ne touche que le premier mot
+(`applyOriginalCasing`, test `TrieSearchTest`). Reste à vérifier à la bascule (étape 4) : ce que les habitudes retiennent d'une
+correction à deux mots (`HabitSignals.changedWord`).
+
+### Moteur d'origine → moteur TRIE (en %, même tirages)
+
+Frappe en marchant :
+
+| Langue | marche.deux.courants.ok | marche.deux.courants.wrong | marche.deux.courants.3-4.ok | marche.frappe.courants.ok | marche.frappe.courants.wrong |
+|---|---|---|---|---|---|
+| fr | 29,9 → 28,4 | 40,4 → 40,4 | 4,7 → 5,1 | 62,7 → 59,3 | 15,1 → 16,7 |
+| en | 24,9 → 23,6 | 43,9 → 40,7 | 5,1 → 4,9 | 59,6 → 57,5 | 17,0 → 16,6 |
+| es | 43,0 → 42,8 | 38,8 → 45,9 | 19,3 → 26,1 | 66,3 → 64,8 | 16,0 → 19,4 |
+| de | 35,2 → 37,6 | 55,6 → 62,4 | 16,2 → 24,6 | 59,5 → 64,7 | 21,1 → 24,4 |
+| it | 33,6 → 31,7 | 36,0 → 34,6 | 3,1 → 3,0 | 63,5 → 61,1 | 15,2 → 15,1 |
+| pt | 29,4 → 27,9 | 35,7 → 35,2 | 3,4 → 3,3 | 62,5 → 60,0 | 12,2 → 13,5 |
+| nl | 23,6 → 23,4 | 47,3 → 41,9 | 3,7 → 3,6 | 62,0 → 60,2 | 17,6 → 15,3 |
+| pl | 36,9 → 35,3 | 27,4 → 24,6 | 4,2 → 3,8 | 71,2 → 69,0 | 7,9 → 7,6 |
+| ro | 33,5 → 31,2 | 35,0 → 35,0 | 4,8 → 4,6 | 65,0 → 62,7 | 14,2 → 14,2 |
+| cs | 33,9 → 32,0 | 32,2 → 29,6 | 5,9 → 5,8 | 69,2 → 68,0 | 10,1 → 10,3 |
+| hu | 34,5 → 34,0 | 31,3 → 25,4 | 5,1 → 5,3 | 67,7 → 66,0 | 11,2 → 9,0 |
+| sv | 19,6 → 19,6 | 46,9 → 40,3 | 2,8 → 2,8 | 59,6 → 57,7 | 17,2 → 14,9 |
+| da | 20,6 → 20,2 | 47,0 → 41,1 | 2,8 → 2,8 | 55,1 → 53,8 | 17,9 → 15,8 |
+| nb | 21,6 → 21,4 | 47,9 → 42,3 | 3,0 → 3,0 | 55,3 → 54,3 | 18,0 → 15,5 |
+| fi | 34,5 → 34,3 | 35,5 → 31,1 | 4,7 → 4,7 | 59,8 → 57,8 | 12,8 → 9,9 |
+
+Accent oublié avec deux fautes, espace ratée, cas fixes :
+
+| Langue | accentfaute.deux.courants.ok | accentfaute.deux.courants.wrong | marche.espace.lettre.ok | marche.espace.lettre.wrong | marche.espace.oubli.ok | marche.espace.oubli.wrong | marche.cas.total.ok |
+|---|---|---|---|---|---|---|---|
+| fr | 15,9 → 24,9 | 43,3 → 38,9 | 0,0 → 95,8 | 54,6 → 3,8 | 0,0 → 78,3 | 72,7 → 20,0 | 28,6 → 61,9 |
+| en | 0,2 → 12,0 | 45,6 → 33,9 | 0,0 → 96,6 | 45,1 → 3,2 | 0,0 → 82,3 | 69,0 → 16,3 | 15,8 → 73,7 |
+| es | 27,9 → 36,7 | 44,4 → 52,3 | 0,0 → 96,4 | 53,7 → 3,6 | 0,0 → 70,7 | 72,0 → 26,7 | 42,1 → 68,4 |
+| de | 17,8 → 43,3 | 55,1 → 56,4 | 0,0 → 87,7 | 15,6 → 1,5 | 0,0 → 41,3 | 37,0 → 23,0 | 42,1 → 79,0 |
+| it | 38,1 → 44,7 | 37,6 → 33,0 | 0,0 → 96,2 | 49,1 → 3,2 | 0,0 → 74,7 | 67,3 → 24,7 | 55,0 → 85,0 |
+| pt | 24,3 → 37,8 | 35,4 → 32,3 | 0,0 → 94,6 | 47,7 → 4,1 | 0,0 → 79,0 | 69,3 → 18,3 | — |
+| nl | 66,3 → 58,5 | 18,1 → 20,7 | 0,0 → 91,2 | 49,2 → 4,9 | 0,0 → 10,3 | 54,0 → 46,3 | — |
+| pl | 50,1 → 42,1 | 18,5 → 23,8 | 0,0 → 91,4 | 36,8 → 5,8 | 0,0 → 72,3 | 56,7 → 22,0 | — |
+| ro | 34,7 → 22,6 | 33,2 → 44,9 | 0,0 → 96,3 | 51,5 → 2,8 | 0,0 → 67,7 | 71,0 → 30,7 | — |
+| cs | 41,4 → 30,1 | 23,0 → 32,7 | 0,0 → 92,2 | 36,4 → 5,4 | 0,0 → 78,0 | 53,3 → 18,3 | — |
+| hu | 53,7 → 49,7 | 17,3 → 18,6 | 0,0 → 85,6 | 37,4 → 8,6 | 0,0 → 32,3 | 49,7 → 52,0 | — |
+| sv | 9,5 → 13,1 | 31,9 → 28,9 | 0,0 → 95,9 | 47,8 → 3,6 | 0,0 → 26,3 | 68,3 → 60,3 | — |
+| da | 2,7 → 4,1 | 49,9 → 50,0 | 0,0 → 94,3 | 45,4 → 5,0 | 0,0 → 21,3 | 65,3 → 65,3 | — |
+| nb | 9,8 → 9,3 | 41,1 → 42,1 | 0,0 → 93,7 | 50,3 → 5,6 | 0,0 → 19,7 | 68,0 → 61,0 | — |
+| fi | — | — | 0,0 → 87,3 | 21,5 → 5,4 | 0,0 → 42,3 | 37,3 → 37,7 | — |
+
+Mesures d'avant (fautes simples, mots justes inconnus, phrases justes) :
+
+| Langue | typos.courants.ok | typos.courants.wrong | typos.varies.ok | inconnus.courants.faux | inconnus.varies.faux | heldout.fautes.ok | heldout.justes.faux | phrases.justes.changees |
+|---|---|---|---|---|---|---|---|---|
+| fr | 94,5 → 94,3 | 3,8 → 4,2 | 93,7 → 93,7 | 74,7 → 77,3 | 65,3 → 66,7 | 94,9 → 94,4 | 0,2 → 0,2 | 0,0 → 0,0 |
+| en | 93,6 → 93,6 | 2,5 → 2,5 | 93,2 → 93,2 | 63,7 → 67,3 | 61,3 → 66,7 | 95,5 → 95,5 | 0,0 → 0,0 | 0,0 → 0,0 |
+| es | 94,0 → 93,6 | 3,4 → 3,8 | 93,5 → 93,5 | 73,3 → 77,7 | 70,7 → 76,0 | — | — | 0,0 → 0,0 |
+| de | 96,9 → 96,8 | 3,1 → 3,2 | 97,3 → 97,3 | 97,7 → 97,7 | 78,0 → 84,7 | — | — | 0,0 → 0,7 |
+| it | 95,3 → 95,3 | 2,7 → 2,9 | 95,4 → 95,4 | 82,7 → 87,3 | 76,7 → 81,7 | 97,8 → 97,6 | 0,0 → 0,0 | 0,0 → 0,0 |
+| pt | 94,6 → 94,3 | 2,4 → 2,8 | 93,7 → 93,7 | 69,3 → 73,0 | 63,0 → 64,0 | 96,4 → 95,8 | 0,0 → 0,1 | 0,0 → 0,0 |
+| nl | 96,0 → 96,0 | 2,4 → 2,4 | 95,9 → 95,8 | 82,7 → 83,3 | 66,3 → 65,7 | 96,7 → 96,7 | 0,0 → 0,0 | 0,0 → 0,0 |
+| pl | 95,8 → 95,0 | 2,5 → 3,2 | 95,1 → 94,8 | 75,7 → 85,7 | 73,7 → 85,3 | 97,3 → 96,5 | 0,0 → 0,0 | 0,0 → 0,0 |
+| ro | 92,2 → 91,3 | 5,2 → 6,3 | 92,0 → 91,2 | 81,7 → 87,0 | 80,3 → 86,3 | 96,6 → 95,5 | 0,0 → 0,0 | 0,0 → 0,0 |
+| cs | 93,7 → 92,7 | 4,0 → 5,1 | 93,9 → 93,0 | 81,0 → 84,3 | 75,0 → 83,3 | 95,0 → 92,7 | 0,0 → 0,0 | 0,0 → 0,0 |
+| hu | 95,7 → 94,6 | 2,6 → 3,4 | 95,1 → 93,9 | 79,0 → 80,0 | 73,7 → 72,0 | 96,0 → 94,8 | 0,0 → 0,0 | 0,0 → 0,0 |
+| sv | 93,5 → 93,5 | 4,0 → 4,0 | 93,5 → 93,5 | 71,0 → 72,7 | 71,3 → 74,3 | 93,8 → 93,8 | 0,0 → 0,0 | 0,0 → 0,0 |
+| da | 93,4 → 93,4 | 3,8 → 3,8 | 92,5 → 92,5 | 76,7 → 77,7 | 77,3 → 78,3 | 95,9 → 95,9 | 0,0 → 0,0 | 0,0 → 0,0 |
+| nb | 92,8 → 92,8 | 3,8 → 3,8 | 92,6 → 92,6 | 75,0 → 76,7 | 77,0 → 79,0 | 94,7 → 94,7 | 0,0 → 0,0 | 0,0 → 0,0 |
+| fi | 95,3 → 95,3 | 2,7 → 2,7 | 93,7 → 93,7 | 77,7 → 77,0 | 76,3 → 75,3 | 97,0 → 97,0 | 0,1 → 0,1 | 0,0 → 0,0 |
+
+### Ce que montrent ces chiffres
+
+1. **Espace ratée : de 0 à 85-97 %** des lettres tapées à la place de l'espace (`marche.espace.lettre.ok`), et les mauvaises corrections
+   tombent de 16-55 % à 1-9 %. Espace oubliée : 0 → 67-82 % hors langues à composés (de 41 %, fi 42 %, hu 32 %, sv 26 %, da 21 %,
+   nb 20 %, nl 10 % : le coût de 8 les protège, comme voulu). Cas fixes d'espace en échec : 32 → 4 (fr 6 → 2, en 7 → 0, de 6 → 1, it 6 → 0, es 7 → 1).
+2. **Accent ou apostrophe oubliés avec deux touches ratées** : nettement mieux là où l'accent s'obtient par appui long (fr 15,9 → 24,9 ;
+   en 0,2 → 12,0 ; de 17,8 → 43,3 ; es, it, pt + 7 à 13 points), mais **moins bien là où l'ancien moteur cherchait déjà sans accents**
+   (pl, ro, cs, hu, nl : - 4 à - 12 points). Piste de réglage : un `missingAccentCost` plus faible pour ces langues.
+3. **Deux fautes dans un mot court : presque rien ne change** (fr 4,7 → 5,1 % sur 3-4 lettres ; de 16 → 25, es 19 → 26). La recherche
+   trouve désormais le mot, mais la décision de déclenchement, inchangée, le bloque : `twoEditsMinLengthWithoutContext` (2 fautes sous 6
+   lettres sans contexte) et les marges `TWO_EDITS`. C'est le réglage de l'étape 3.
+4. **Reculs à corriger à l'étape 3** : mots justes inconnus plus souvent corrigés (`inconnus.*.faux` + 1 à + 10 points, surtout pl, ro,
+   cs, es, it) ; fautes simples - 0,2 à - 1,2 point dans les langues qui cherchaient sans accents ; **une phrase juste changée en
+   allemand** (« entkalkt » → « enthält ») ; `marche.frappe` - 1 à - 3 points hors allemand.
+5. **Temps** (banc, p50 de `correctionFor`, cette machine) : 0,35 à 1,0 ms contre 0,1 à 1,1 ms. Chronométrage à part sur 1 500 fautes
+   françaises, après chauffe : p50 0,61 ms et p95 2,8 ms (moteur d'origine 0,53 et 1,7 ms). Mémoire et construction de l'arbre sur
+   téléphone : étape 6.
+
+Références du moteur TRIE enregistrées (`baseline-trie.txt`, 15 langues), pour suivre le réglage de l'étape 3. Le moteur reste derrière
+`SearchEngine.TRIE`, jamais choisi par l'application tant que le banc ne montre pas qu'il fait mieux partout.
+
+
+## Frappe en marchant, étape 3 : réglage du moteur TRIE (18/12/2026)
+
+Étape 3 du plan : réglage du moteur TRIE au banc. **L'application garde le moteur d'origine** ; ses références (`baseline.txt`) sont
+inchangées et `AutocorrectBaselineTest` passe. Les références du moteur TRIE (`baseline-trie.txt`, 15 langues) sont régénérées. Chaque
+réglage et son effet mesuré : docs/autocorrection-roadmap.md, « Étape 3 : chaque réglage et son effet mesuré ».
+
+Réglages retenus (moteur TRIE seulement) :
+
+- Apostrophe tapée gardée dans le mot tapé, coût final des accents par alignement exact sur la forme réelle (l'accent d'une lettre mal
+  tapée ne coûte rien de plus, retirer un accent tapé coûte une faute).
+- Coupures : parties courtes courantes, élision selon les règles de `elisionRestoration`, suite attendue par les bigrammes, sauf quand
+  aucun mot seul n'est trouvé et que les mots sont tapés sans faute ; parties sans faute dans les langues à composés ; coupure plus chère
+  en espagnol (pas de bigrammes).
+- Trois fautes là où la décision les accepte, comme le moteur d'origine (mot à trois fautes retenu seulement sans mot à deux fautes).
+- Apostrophe ajoutée avec des lettres ajoutées : une faute ; accent changé avec deux fautes pas toutes deux probables : une faute.
+- Décision : mot de 3 à 5 lettres à deux fautes corrigé sans contexte si les deux fautes sont probables (coût ≤ 4) et la marge ≥ 4.
+
+### Moteur d'origine → moteur TRIE réglé (en %, mêmes tirages)
+
+Frappe en marchant :
+
+| Langue | marche.deux.courants.ok | marche.deux.courants.wrong | marche.deux.courants.3-4.ok | marche.frappe.courants.ok | marche.frappe.courants.wrong |
+|---|---|---|---|---|---|
+| fr | 29,9 → 42,5 | 40,4 → 37,3 | 4,7 → 26,6 | 62,7 → 67,1 | 15,1 → 13,7 |
+| en | 24,9 → 39,7 | 43,9 → 38,0 | 5,1 → 25,4 | 59,6 → 66,0 | 17,0 → 14,2 |
+| es | 43,0 → 48,0 | 38,8 → 40,2 | 19,3 → 31,0 | 66,3 → 68,8 | 16,0 → 15,1 |
+| de | 35,2 → 42,3 | 55,6 → 57,5 | 16,2 → 28,6 | 59,5 → 62,9 | 21,1 → 20,9 |
+| it | 33,6 → 44,6 | 36,0 → 32,2 | 3,1 → 22,6 | 63,5 → 67,3 | 15,2 → 13,8 |
+| pt | 29,4 → 41,2 | 35,7 → 31,9 | 3,4 → 22,0 | 62,5 → 69,2 | 12,2 → 11,3 |
+| nl | 23,6 → 35,0 | 47,3 → 42,1 | 3,7 → 19,1 | 62,0 → 65,7 | 17,6 → 15,8 |
+| pl | 36,9 → 53,6 | 27,4 → 22,4 | 4,2 → 31,3 | 71,2 → 76,2 | 7,9 → 6,2 |
+| ro | 33,5 → 45,5 | 35,0 → 31,2 | 4,8 → 24,7 | 65,0 → 70,7 | 14,2 → 10,9 |
+| cs | 33,9 → 48,8 | 32,2 → 26,6 | 5,9 → 28,4 | 69,2 → 75,7 | 10,1 → 8,7 |
+| hu | 34,5 → 49,1 | 31,3 → 24,8 | 5,1 → 26,6 | 67,7 → 73,7 | 11,2 → 8,5 |
+| sv | 19,6 → 33,8 | 46,9 → 40,9 | 2,8 → 23,6 | 59,6 → 64,5 | 17,2 → 14,4 |
+| da | 20,6 → 31,4 | 47,0 → 41,4 | 2,8 → 19,2 | 55,1 → 60,2 | 17,9 → 15,8 |
+| nb | 21,6 → 31,2 | 47,9 → 42,5 | 3,0 → 17,7 | 55,3 → 59,8 | 18,0 → 15,8 |
+| fi | 34,5 → 42,5 | 35,5 → 31,5 | 4,7 → 20,6 | 59,8 → 64,5 | 12,8 → 10,4 |
+
+Accent oublié avec deux fautes, espace ratée, cas fixes :
+
+| Langue | accentfaute.deux.courants.ok | accentfaute.deux.courants.wrong | marche.espace.lettre.ok | marche.espace.lettre.wrong | marche.espace.oubli.ok | marche.espace.oubli.wrong | marche.cas.total.ok |
+|---|---|---|---|---|---|---|---|
+| fr | 15,9 → 28,5 | 43,3 → 40,5 | 0,0 → 87,1 | 54,6 → 10,6 | 0,0 → 70,7 | 72,7 → 26,7 | 28,6 → 81,0 |
+| en | 0,2 → 12,3 | 45,6 → 41,9 | 0,0 → 87,8 | 45,1 → 9,1 | 0,0 → 72,7 | 69,0 → 22,3 | 15,8 → 84,2 |
+| es | 27,9 → 46,1 | 44,4 → 39,8 | 0,0 → 95,9 | 53,7 → 3,8 | 0,0 → 70,0 | 72,0 → 26,7 | 42,1 → 84,2 |
+| de | 17,8 → 50,3 | 55,1 → 49,4 | 0,0 → 87,5 | 15,6 → 1,7 | 0,0 → 43,7 | 37,0 → 20,0 | 42,1 → 84,2 |
+| it | 38,1 → 52,9 | 37,6 → 27,9 | 0,0 → 87,4 | 49,1 → 9,6 | 0,0 → 75,0 | 67,3 → 23,3 | 55,0 → 85,0 |
+| pt | 24,3 → 47,1 | 35,4 → 24,5 | 0,0 → 85,5 | 47,7 → 10,2 | 0,0 → 71,3 | 69,3 → 25,0 | — |
+| nl | 66,3 → 67,4 | 18,1 → 17,8 | 0,0 → 77,5 | 49,2 → 15,2 | 0,0 → 7,0 | 54,0 → 47,7 | — |
+| pl | 50,1 → 55,1 | 18,5 → 17,2 | 0,0 → 77,4 | 36,8 → 15,1 | 0,0 → 61,0 | 56,7 → 29,0 | — |
+| ro | 34,7 → 38,8 | 33,2 → 31,4 | 0,0 → 76,3 | 51,5 → 18,6 | 0,0 → 57,7 | 71,0 → 35,3 | — |
+| cs | 41,4 → 46,0 | 23,0 → 23,8 | 0,0 → 75,3 | 36,4 → 16,6 | 0,0 → 61,3 | 53,3 → 30,7 | — |
+| hu | 53,7 → 58,2 | 17,3 → 18,5 | 0,0 → 73,4 | 37,4 → 16,1 | 0,0 → 32,7 | 49,7 → 48,7 | — |
+| sv | 9,5 → 19,8 | 31,9 → 30,1 | 0,0 → 78,0 | 47,8 → 16,3 | 0,0 → 21,0 | 68,3 → 61,0 | — |
+| da | 2,7 → 6,2 | 49,9 → 48,4 | 0,0 → 77,0 | 45,4 → 17,3 | 0,0 → 18,7 | 65,3 → 62,0 | — |
+| nb | 9,8 → 15,4 | 41,1 → 41,4 | 0,0 → 70,3 | 50,3 → 21,8 | 0,0 → 18,3 | 68,0 → 63,0 | — |
+| fi | — | — | 0,0 → 80,2 | 21,5 → 9,4 | 0,0 → 45,3 | 37,3 → 35,0 | — |
+
+Mesures d'avant :
+
+| Langue | typos.courants.ok | typos.courants.wrong | longues.courants.deux.ok | inconnus.courants.faux | inconnus.varies.faux | heldout.fautes.ok | heldout.justes.faux | phrases.justes.changees |
+|---|---|---|---|---|---|---|---|---|
+| fr | 94,5 → 94,5 | 3,8 → 3,8 | 91,0 → 90,3 | 74,7 → 76,3 | 65,3 → 66,0 | 94,9 → 94,9 | 0,2 → 0,2 | 0,0 → 0,0 |
+| en | 93,6 → 93,6 | 2,5 → 2,5 | 90,3 → 90,3 | 63,7 → 65,3 | 61,3 → 62,0 | 95,5 → 95,5 | 0,0 → 0,0 | 0,0 → 0,0 |
+| es | 94,0 → 94,0 | 3,4 → 3,4 | 89,3 → 87,0 | 73,3 → 74,3 | 70,7 → 75,0 | — | — | 0,0 → 0,0 |
+| de | 96,9 → 96,8 | 3,1 → 3,2 | 94,0 → 93,0 | 97,7 → 97,7 | 78,0 → 79,0 | — | — | 0,0 → 0,0 |
+| it | 95,3 → 95,4 | 2,7 → 2,7 | 87,0 → 86,3 | 82,7 → 84,0 | 76,7 → 79,3 | 97,8 → 97,8 | 0,0 → 0,0 | 0,0 → 0,0 |
+| pt | 94,6 → 94,6 | 2,4 → 2,4 | 91,3 → 90,3 | 69,3 → 70,3 | 63,0 → 63,3 | 96,4 → 96,4 | 0,0 → 0,0 | 0,0 → 0,0 |
+| nl | 96,0 → 96,0 | 2,4 → 2,4 | 91,3 → 91,3 | 82,7 → 83,7 | 66,3 → 67,0 | 96,7 → 96,7 | 0,0 → 0,0 | 0,0 → 0,0 |
+| pl | 95,8 → 95,8 | 2,5 → 2,5 | 90,0 → 90,0 | 75,7 → 74,7 | 73,7 → 71,7 | 97,3 → 97,3 | 0,0 → 0,0 | 0,0 → 0,0 |
+| ro | 92,2 → 92,2 | 5,2 → 5,2 | 91,3 → 91,7 | 81,7 → 77,3 | 80,3 → 80,0 | 96,6 → 96,7 | 0,0 → 0,0 | 0,0 → 0,0 |
+| cs | 93,7 → 93,8 | 4,0 → 3,9 | 93,7 → 93,7 | 81,0 → 81,3 | 75,0 → 76,3 | 95,0 → 95,0 | 0,0 → 0,0 | 0,0 → 0,0 |
+| hu | 95,7 → 95,8 | 2,6 → 2,6 | 92,7 → 92,7 | 79,0 → 79,7 | 73,7 → 75,3 | 96,0 → 96,0 | 0,0 → 0,0 | 0,0 → 0,0 |
+| sv | 93,5 → 93,5 | 4,0 → 4,0 | 94,3 → 94,3 | 71,0 → 72,0 | 71,3 → 73,7 | 93,8 → 93,8 | 0,0 → 0,0 | 0,0 → 0,0 |
+| da | 93,4 → 93,4 | 3,8 → 3,8 | 91,3 → 91,3 | 76,7 → 77,7 | 77,3 → 78,7 | 95,9 → 95,9 | 0,0 → 0,0 | 0,0 → 0,0 |
+| nb | 92,8 → 92,8 | 3,8 → 3,8 | 91,0 → 90,3 | 75,0 → 75,7 | 77,0 → 80,0 | 94,7 → 94,7 | 0,0 → 0,0 | 0,0 → 0,0 |
+| fi | 95,3 → 95,3 | 2,7 → 2,7 | 84,3 → 84,3 | 77,7 → 77,7 | 76,3 → 77,3 | 97,0 → 97,0 | 0,1 → 0,1 | 0,0 → 0,0 |
+
+### Bilan par rapport aux objectifs du plan
+
+1. **Nette hausse de `marche.*.ok` et `accentfaute.deux.*.ok` : atteint dans les 15 langues.** Deux fautes dans un mot de 3-4 lettres :
+   3-19 → 18-31 % ; `marche.deux.courants.ok` + 5 à + 17 points ; `marche.frappe.courants.ok` + 2 à + 7 ; accent + deux fautes + 1 à
+   + 23 ; espace ratée 0 → 70-96 % ; cas fixes en échec fr 15 → 4, en 16 → 3.
+2. **Mauvaises corrections** : en baisse presque partout. Hausses restantes : `marche.deux.courants.wrong` es + 1,4 et de + 1,9 (langues
+   où la distance prime), `accentfaute.deux.courants.wrong` cs + 0,8, hu + 1,2, nb + 0,3.
+3. **Phrases justes changées : 0 partout** ; `heldout.justes.faux` et `valides.*.faux` inchangés.
+4. **Mots justes inconnus : objectif (+ 0,1 point au plus) non atteint** dans 13 langues : + 0,3 à + 2,6 points, es (variés) + 4,3
+   (pl et ro baissent). Cas restants, surtout des **coupures en deux mots courants** d'un mot retiré du dictionnaire pour la mesure
+   (« about » → « a bout », « demain » → « de main », « coastguard » → « coast guard ») : les bigrammes ne les distinguent pas des vraies
+   espaces oubliées (seuil sur le nombre de suites vues : 20 % des espaces oubliées perdues pour 1 point d'inconnus). Dans la vraie liste,
+   ces mots sont connus et ne sont jamais coupés.
+5. **Mots longs à deux fautes** : es - 2,3, de - 1,0, pt - 1,0, fr, it, nb - 0,7 ; égaux ailleurs.
+6. **Temps** (p50 du banc, 8 langues lancées en même temps sur 4 cœurs, à prendre comme un ordre de grandeur) : 0,4 à 1,4 ms contre 0,1 à
+   1,1 ms ; environ deux fois le moteur d'origine. Mesure sur téléphone : étape 6.
+
+À décider avant l'étape 4 (bascule de l'application) : accepter ces écarts sur les mots inconnus et les mots longs, ou continuer le
+réglage (par exemple une mesure d'inconnus sans les mots composés de deux mots courants).
+
+## Frappe en marchant, étape 4 : bascule (18/12/2026)
+
+Les écarts de l'étape 3 (mots justes inconnus, mots longs, temps) sont acceptés le 18/12/2026. Le plan prévoyait qu'une langue en recul
+sur `inconnus.*.faux` garde l'ancien moteur ; décision prise de basculer **les 15 langues** ensemble.
+
+- **Application** : `DictionaryLoader` construit les dictionnaires avec `SearchSettings.forLanguage(langue, SearchEngine.TRIE)` (listes
+  complètes et de démarrage). Lettres voisines de l'espace lues dans la géométrie du clavier.
+- **Retour à l'ancien moteur, une version, en debug seulement** : Paramètres du clavier > Saisie intelligente > « Nouveau moteur de
+  correction (debug) » (`KeyboardPreferences.isTrieSearchEnabled`). Le changer oublie les dictionnaires chargés
+  (`DictionaryLoader.evictAll`), reconstruits au prochain champ. En release, toujours le nouveau moteur.
+- **Banc et références** : le nouveau moteur par défaut ; `baseline.txt` contient ses chiffres (les `baseline-trie.txt` de l'étape 3)
+  et `AutocorrectBaselineTest` le vérifie désormais (le test de `:core` dure donc plus longtemps). Ancienne référence :
+  `baseline-engine-legacy.txt`, mesurée par `--engine=legacy`. `Dictionary` garde le moteur d'origine par défaut dans `:core` (tests
+  unitaires inchangés) : c'est l'application qui choisit.
+- **Corrections en deux mots et habitudes** (vérifié) : `HabitSignals.changedWord` ne retient rien d'une correction qui change le
+  nombre de mots. Une coupure n'est donc ni apprise ni marquée refusée après deux annulations ; à surveiller à l'étape 5.
+- **Reste du plan** : supprimer l'ancien moteur et le code devenu inutile (`indicesByLength`, masques de lettres, `touchPenalty` s'il
+  ne sert plus) dans la version suivante, une fois l'étape 5 (essai sur téléphone) passée.
+
+## Frappe en marchant, étape 6 : performances (20/12/2026)
+
+Seuils du plan (docs/plan-autocorrection-frappe-en-marchant.md) sur un téléphone d'entrée de gamme : p95 de la correction ≤ 5 ms, p95
+de la bande ≤ 8 ms, arbre ≤ 15 Mo par langue, construction ≤ 300 ms hors du thread principal.
+
+**Constat de départ, sur PC** : le moteur TRIE de l'étape 4 dépassait déjà les seuils sur un ordinateur, alors qu'un téléphone d'entrée
+de gamme est plusieurs fois plus lent (fr, p95 : mots collés 21,9 ms, deux fautes 5,6 ms, bande sur mot faux 5,4 ms). Et l'arbre se
+construisait à la première correction, donc sur le thread principal, à l'espace.
+
+**Optimisations, en Kotlin** (aucune ne change un résultat, voir « Vérification ») :
+
+- **Construction au chargement** : `Dictionary.warmSearchIndex()` construit l'arbre dans `DictionaryLoader` (étape « arbre de
+  recherche » des temps de chargement), hors du thread principal ; la première correction ne le construit plus.
+- **Bande de calcul** : une ligne de la table ne calcule que les cases à `maxEdits` fautes au plus de la diagonale (les autres dépassent
+  forcément le nombre de fautes permis) ; table à plat (un tableau par grandeur), pas à pas sans champ intermédiaire.
+- **Coûts de remplacement** : tableau par code de lettre au lieu d'une table à clés `Char` (plus de mise en boîte à chaque ligne).
+- **Branches trop courtes** : chaque nœud garde la longueur restante de son plus long mot (`WordTrie.maxRemaining`) ; le parcours
+  n'entre pas dans une branche dont aucun mot n'atteint la longueur tapée moins les fautes permises.
+- **Coupe par la fréquence** : `ln(1 + fréquence maximale)` calculé une fois par nœud ; un enfant que la ligne de son parent suffit à
+  écarter n'est pas calculé.
+- **Trois fautes en second** : sur un mot long, un premier parcours ne suit que les branches qui peuvent donner deux fautes au plus ; le
+  parcours à trois fautes n'a lieu que s'il ne trouve rien (les mots à trois fautes ne servaient qu'à défaut, ordre inchangé).
+- **Mots collés** : les parties qui commencent au même endroit se cherchent en un seul parcours (`TrieSearch.searchPrefixes`), au lieu
+  d'un parcours par longueur ; une partie de tête n'est cherchée que si une suite peut la suivre dans le budget.
+- **Bande, complétion tolérante** (`fuzzyCompletions`, les deux moteurs) : un mot n'est examiné que si ses deux premières lettres le
+  permettent (avec une seule faute, l'une d'elles correspond), lues dans un tableau compact sans toucher aux chaînes.
+
+**Vérification** : les 15 références `baseline.txt` et les références `baseline-engine-legacy.txt` fr et en, réécrites avec
+`--write-baseline`, sont identiques à l'octet ; le texte des corrections et des bandes de 1 100 mots fautifs ou collés et de tous leurs
+débuts (fr) est identique à celui de l'étape 5. Test unitaire : `searchPrefixes` rend les mêmes mots, coûts et fautes que des recherches
+séparées, avec et sans position des appuis.
+
+**Temps sur PC** (`--latency`, en ms, 4 cœurs ; « avant » : même outil sur le code de l'étape 5) :
+
+| Langue | Correction, une faute p95 | Deux fautes p95 | Mots collés p95 | Bande, début de mot p95 | Bande, mot faux p95 |
+|---|---|---|---|---|---|
+| fr | 3,84 → 1,20 | 5,55 → 1,10 | 21,87 → 3,36 | 1,47 → 0,80 | 5,38 → 1,67 |
+| en | 2,94 → 0,95 | 4,76 → 1,19 | 20,67 → 3,35 | 1,01 → 0,91 | 4,61 → 1,45 |
+| de | 1,19 → 0,51 | 1,18 → 0,61 | 2,90 → 0,55 | 0,60 → 0,56 | 2,34 → 1,28 |
+| es | 2,56 → 0,82 | 4,69 → 0,87 | 18,22 → 2,02 | 1,14 → 0,74 | 4,61 → 1,66 |
+| pl | 3,41 → 1,07 | 4,17 → 0,91 | 16,96 → 2,33 | 0,84 → 0,44 | 5,04 → 1,51 |
+
+Médianes (p50) en français : une faute 0,88 → 0,53, deux fautes 1,35 → 0,65, mots collés 11,9 → 2,2, bande sur mot faux 1,8 → 0,9.
+
+**Arbre** (listes du dépôt, PC) : 3,4 à 5,3 Mo par langue (fr 5,3 ; en 4,0 ; de 5,1), bien sous les 15 Mo ; construction 40 à 80 ms par
+langue, 150 ms pour le français au premier chargement (avant compilation à la volée), 65 à 95 ms ensuite.
+
+**Pistes écartées** (mesurées) :
+
+- Borne « longueur des mots du sous-arbre » sur le coût d'une ligne : 11 % de lignes en moins, mais une inversion de deux lettres saute
+  une ligne de la table, et la borne coupait alors des chemins que l'ancien code gardait (17 mesures changées de ± 0,1 à 0,3 point en
+  suédois). Retirée : le moteur ne doit pas changer de résultat à cette étape.
+- Premier parcours à petit budget pour remplir le concours avant le parcours complet : - 12 % de lignes sur une faute, plus sur deux
+  fautes. Pas retenu.
+- Sauter la recherche des coupures quand aucune ne peut entrer parmi les deux premiers : la borne est trop lâche (le coût d'un mot seul
+  pèse plus que sa fréquence), elle ne coupait presque rien.
+
+**Reste à faire : mesurer sur téléphone**. Les seuils valent pour un téléphone d'entrée de gamme : sur PC, tout est sous 3,4 ms au p95
+(mots collés, le cas le plus lourd) et sous 1,7 ms ailleurs, soit une marge d'un facteur 1,5 à 4 selon le cas. Deux moyens :
+
+- écran **Diagnostic mémoire** (build debug, accueil > Debug) : pour chaque langue, durée de l'étape « arbre de recherche » du
+  chargement, mémoire de l'arbre, puis médiane, p95, p99 et max de la correction (une faute, deux fautes, mots collés) et de la bande
+  (début de mot, mot faux) ; bouton pour copier le résultat ;
+- `AutocorrectionLatencyTest` (avec un ordinateur relié au téléphone) : ajoute les mots collés et la bande de suggestions à ses corpus.
+
+Si un seuil n'est pas tenu sur le téléphone : d'abord le cache de l'arbre sur disque (construction) ou une nouvelle passe en Kotlin
+(temps), puis seulement la note de décision `docs/decision-moteur-cpp.md` avant tout C++ (plan, étape 6).
+
+### Mesure sur Pixel 9 et deuxième passe (20/12/2026)
+
+**Pixel 9** (Android 17, écran Diagnostic mémoire, français ; build debug) :
+
+| Mesure | Pixel 9 | Seuil |
+|---|---|---|
+| Correction, une faute p95 | 1,67 ms | ≤ 5 ms |
+| Correction, deux fautes p95 | 2,32 ms | ≤ 5 ms |
+| **Correction, mots collés p95** | **8,70 ms** | ≤ 5 ms |
+| Bande, début de mot p95 | 0,74 ms | ≤ 8 ms |
+| Bande, mot faux p95 | 4,75 ms | ≤ 8 ms |
+| Arbre | 5,3 Mo, construit en 200 ms | ≤ 15 Mo, ≤ 300 ms |
+| Première correction après le chargement | 78,9 ms | — |
+
+Un seul seuil dépassé, les mots collés. Le Pixel 9 n'est pas un téléphone d'entrée de gamme : décision (utilisateur) de viser le Pixel 9
+avec une marge plutôt que les seuils tout juste.
+
+**D'où venait le temps des mots collés** (PC, corpus de l'écran Diagnostic) : la recherche des coupures ne comptait que pour 30 %. Les
+deux tiers restants, le parcours à trois fautes d'un mot seul : aucun mot ne s'y trouve à deux fautes ou moins, et dans 77 cas sur 100
+le parcours à trois fautes ne trouve rien non plus, mais il doit tout parcourir pour le savoir.
+
+**Deuxième passe** :
+
+- **Coupures avant les mots à trois fautes** (`Dictionary.FarSearch`, résultats identiques) : les coupures, cherchées de toute façon,
+  le sont avant le parcours à trois fautes ; dès qu'un mot à trois fautes est trouvé, une branche dont aucun mot ne peut entrer parmi
+  les deux premiers des mots à trois fautes et des coupures permises est coupée. Gain faible (- 8 %) : le plus souvent, ce parcours ne
+  trouve rien, et rien n'est coupé tant qu'il n'a rien trouvé (un premier mot à trois fautes change les coupures permises).
+- **Deux mots connus collés : pas de mot à trois fautes** (`Dictionary.isExactGlue`, change des résultats) : si une coupure lit le mot
+  tapé comme deux mots de 4 lettres ou plus, tapés sans faute, l'espace oubliée ou ratée sur une lettre voisine de la barre, le mot
+  seul à trois fautes n'est pas cherché. Banc, 15 langues : espace oubliée + 0,7 à + 5,3 points, espace ratée + 0,2 à + 1,6, cas fixe
+  italien « ciaontutti » gagné ; en contrepartie, un ou deux mots inconnus sur 300 coupés à tort (`inconnus.*.faux` + 0,3 à + 0,7) et
+  mots longs à trois fautes - 0,33 en français, anglais et finnois. Essais : sans longueur minimale, « jesuisnla » (cas fixe) et des
+  mots longs à trois fautes se perdaient (- 1 à - 1,3 point) ; 5 lettres au lieu de 4 : moitié moins de gain sur l'espace oubliée.
+- **Préchauffage** (`Dictionary.warmUp`, résultats identiques) : au chargement, hors du thread principal, juste après l'arbre, une
+  correction et une bande sur des mots faits d'un mot courant de la liste (faute, deux fautes, mots collés, début de mot). La première
+  correction ne paie plus seule les index paresseux et la compilation du code (79 ms sur Pixel 9). Nouvelle étape « préchauffage » des
+  temps de chargement.
+- Avec des habitudes apprises, la coupe des branches par la fréquence est désactivée (les habitudes ne sont pas bornées de la même
+  façon) : mesuré sur PC, les temps ne changent presque pas (+ 0,05 à + 0,2 ms au p95), les mesures sans habitudes restent valables.
+
+**Corpus « mots collés » de l'écran Diagnostic** : un mot sur trois a désormais une espace ratée (n ou v à sa place), comme au banc ;
+avant, il n'y avait que des espaces oubliées, le cas le plus favorable à la nouvelle règle.
+
+**Temps sur PC après la deuxième passe** (ms, p95 ; « avant » : fin de la première passe) :
+
+| Corpus | Avant | Après |
+|---|---|---|
+| Écran Diagnostic, mots collés (fr, espaces oubliées et ratées) | 4,12 | 1,84 |
+| Banc `--latency`, mots collés fr | 3,36 | 2,47 |
+| Banc `--latency`, mots collés en | 3,35 | 3,27 |
+| Banc `--latency`, mots collés es | 2,02 | 1,98 |
+| Banc `--latency`, mots collés pl | 2,33 | 2,02 |
+
+Le corpus du banc colle aussi des mots de 3 lettres (« the », « and »), que la règle laisse de côté : le gain y est plus faible, nul en
+anglais. Les autres cas ne changent pas. Sur ce PC, le rapport avec le Pixel 9 était d'environ 2,2 : attendu sur Pixel 9 autour de 4 ms
+pour les mots collés de l'écran Diagnostic, à confirmer. Ce qui reste : la recherche des coupures (environ 12 parcours de l'arbre par
+mot collé, 0,07 ms chacun sur PC) et le premier parcours à deux fautes d'un mot long.
+
+## Journal de frappe : corrections du 23/12/2026
+
+Corrections tirées de trois jours de journal de frappe (détail : `docs/plan-journal-de-frappe.md`, « Premier bilan ») : a/à après un
+infinitif ou un nom pluriel, accent choisi par le mot précédent, bonus du mot personnel limité à une faute, mots anglais courants
+gardés dans les autres langues (`assets/dictionaries/english-words.txt`), mots rares parasites (« lez », français), apostrophe à la
+place de « n » (français), espace à la place d'une lettre (« la gues » -> « langues »). Six cas a/à ajoutés à `context-cases.tsv`.
+Références des 15 langues régénérées.
+
+- Aucune phrase juste changée, aucun cas de contexte devenu faux, dans aucune langue.
+- Mots justes inconnus remplacés (`inconnus.*.faux`) : nettement moins partout (français 76,67 -> 70,67 et 66,00 -> 62,33 ; danois
+  78,67 -> 64,33 ; suédois 74,33 -> 64,00), surtout grâce aux mots anglais gardés.
+- Reculs, tous sous 1,5 point : fautes de frappe tombant sur un mot anglais, désormais gardé (`typos.*.oubli` et `inversion` : -0,1 à
+  -0,7, le plus fort en portugais, 98,4 -> 97,7) ; rattrapage par la bande (`bande.fautes.rattrapage.ok`) : jusqu'à -1,5 en danois.
+- Français : `typos.courants.oubli` 79,7 -> 79,4, `typos.varies.oubli` 78,7 -> 78,5, `accentfaute.varies` 74,2 -> 74,0 ; rattrapage par
+  la bande en hausse (46,86 -> 47,14).
+
+## Journal de frappe : corrections du 29/12/2026
+
+Corrections tirées de six jours de journal (détail : `docs/plan-journal-de-frappe.md`, « Deuxième bilan ») : à / où / là, fautes
+apprises comme mots, faute sur un mot rare démentie par le mot précédent (français), inversion à côté d'un accent (toutes les langues),
+lettre en trop au début, élision dont le mot porte une faute (« cedt » -> « c'est »). Onze cas ajoutés à `context-cases.tsv`.
+Références des 15 langues régénérées.
+
+- Aucune phrase juste changée, aucun cas de contexte devenu faux. Français : `contexte.la-là` 80,0 -> 87,5, `contexte.ou-où`
+  85,71 -> 90,0 ; cas « jzi faim » réparé (élision).
+- Inversion à côté d'un accent (`TrieSearch.isSwapAt`) : `accentfaute.courants` et `accentfaute.varies` de +1,5 à +4,5 points dans
+  toutes les langues à accents (français 65,3 -> 69,2 et 74,0 -> 75,8 ; tchèque 54,8 -> 59,3 ; portugais 65,9 -> 69,7).
+- Français : `heldout.fautes.ok` 94,86 -> 95,37 (fautes ratées 1,55 -> 1,03) ; rattrapage par la bande des fautes restantes 34,13 ->
+  32,63 (les fautes que l'autocorrection ne corrige toujours pas sont plus difficiles). Autres reculs : tous sous 0,8 point.

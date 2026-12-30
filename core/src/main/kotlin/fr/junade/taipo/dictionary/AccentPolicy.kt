@@ -49,11 +49,20 @@ class AccentPolicy(
     val lightAccentSlips: Boolean = false,
 ) {
 
+    /**
+     * Moteur TRIE (étape 2 du plan du 18/12/2026) : coût d'un accent oublié ou mal mis, ou d'une apostrophe oubliée, dans l'unité de
+     * [KeyProximity.editCost] ; il ne compte pas comme une faute, il départage seulement. Moitié d'une touche voisine là où l'accent
+     * est léger ([lightAccentSlips]), une touche voisine ailleurs.
+     */
+    val missingAccentCost: Double get() = if (lightAccentSlips) LIGHT_ACCENT_COST else ACCENT_COST
+
     /** Rapport minimal de fréquence (accentuée / sans accent) pour que [plain] soit corrigé en [accented]. */
     fun dominanceFor(plain: String, accented: String): Long =
         if (strictPair(plain, accented)) strictDominance else softDominance
 
     companion object {
+        private const val LIGHT_ACCENT_COST = 1.0
+        private const val ACCENT_COST = 2.0
 
         /** Vrai si [accented] ne diffère de [plain] que par un « é » final (ou avant un « s » final) : « tue » / « tué ». */
         private fun isParticipleVariant(plain: String, accented: String): Boolean {

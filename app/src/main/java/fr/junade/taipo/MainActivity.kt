@@ -266,6 +266,9 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.button_debug_diagnostic).setOnClickListener {
             startActivity(Intent(this, MemoryDiagnosticActivity::class.java))
         }
+        findViewById<View>(R.id.button_debug_journal).setOnClickListener {
+            startActivity(Intent(this, fr.junade.taipo.diagnostic.TypingJournalActivity::class.java))
+        }
         findViewById<View>(R.id.button_debug_reset_tips).setOnClickListener {
             GestureTips.resetAll(this)
             WhatsNewPreferences.reset(this) // la pilule « Nouveautés » revient aussi, comme après une mise à jour

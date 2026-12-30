@@ -81,6 +81,21 @@
             android:label="@string/diagnostic_title"
             android:exported="false" />
 
+        <!-- Journal de frappe (build debug seulement) : écran Debug et fenêtre de note ouverte par le bouton « bug » de la barre. -->
+        <activity
+            android:name=".diagnostic.TypingJournalActivity"
+            android:label="@string/journal_title"
+            android:exported="false" />
+
+        <activity
+            android:name=".diagnostic.JournalNoteActivity"
+            android:exported="false"
+            android:theme="@style/EditDialogTheme"
+            android:windowSoftInputMode="adjustResize|stateVisible"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
+
         <activity
             android:name=".PremiumActivity"
             android:label="@string/premium_title"

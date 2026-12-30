@@ -14,10 +14,12 @@ import org.junit.runner.RunWith
  * Phase 6 : latence du moteur d'autocorrection (`Autocorrection.correctedText`, dictionnaire + contexte français) sur le
  * vrai appareil et le vrai dictionnaire français, hors interface. C'est la part du temps de frappe qui dépend du moteur.
  *
- * Quatre corpus fixes (aucun hasard, donc comparables d'un lancement à l'autre) : mots justes, fautes de frappe, mots longs
- * inconnus (qui déclenchent la recherche à trois erreurs, le chemin le plus coûteux) et phrases tapées mot par mot. Après un
- * échauffement (compilation JIT), chaque correction est chronométrée ; le rapport (nombre, p50, p95, p99, max, durées
- * d'une image ou plus) est écrit dans logcat, balise `AutocorrectionLatency`.
+ * Cinq corpus fixes (aucun hasard, donc comparables d'un lancement à l'autre) : mots justes, fautes de frappe, mots longs
+ * inconnus (qui déclenchent la recherche à trois erreurs, le chemin le plus coûteux), mots collés (recherche des coupures,
+ * étape 6 du plan du 18/12/2026) et phrases tapées mot par mot. Après un échauffement (compilation JIT), chaque correction est
+ * chronométrée, puis la bande de suggestions (`Dictionary.suggestionSlotsFor`) sur les débuts et les fautes de frappe ; le
+ * rapport (nombre, p50, p95, p99, max, durées d'une image ou plus) est écrit dans logcat, balise `AutocorrectionLatency`.
+ * Seuils de l'étape 6 (téléphone d'entrée de gamme) : p95 5 ms pour la correction, 8 ms pour la bande.
  *
  * Aucun budget chiffré n'est imposé (décision antérieure, voir docs/performance.md) : le test ne vérifie que ce qu'il a mesuré.
  * Les chiffres se comparent d'un lancement à l'autre, sur le même appareil dans les mêmes conditions. Le test tourne sur le
@@ -46,6 +48,11 @@ class AutocorrectionLatencyTest {
     private val longUnknown = listOf(
         "anticonstitutionnellemnt", "dezoptimisassionnel", "kubernetesss", "xylophoniquement", "reconnaisssance",
         "gouvernementalemnt", "photosynthesee", "antidisestablishmentarian", "hippopotomonstrosesquipedaliophobe",
+    )
+
+    private val glued = listOf(
+        "bonjourtout", "cestpas", "jesuisla", "ilfaitbeau", "onvamanger", "quandmeme", "toutlemonde", "jenesaispas",
+        "atoutalheure", "commentcava", "jarrivebientot", "mercibeaucoup",
     )
 
     private val sentences = listOf(
@@ -84,6 +91,7 @@ class AutocorrectionLatencyTest {
             Corpus("mots justes", validWords),
             Corpus("fautes de frappe", typos),
             Corpus("mots longs inconnus (recherche a 3 erreurs)", longUnknown),
+            Corpus("mots colles (coupures)", glued),
             Corpus("phrases mot par mot (dictionnaire + contexte)", sentences.flatMap { wordEnds(it) }),
         )
 
@@ -102,23 +110,34 @@ class AutocorrectionLatencyTest {
         repeat(WARMUP_ROUNDS) { corpora.forEach { corpus -> corpus.texts.forEach { correct(it) } } }
 
         var measured = 0L
-        for (corpus in corpora) {
-            val histogram = LatencyHistogram()
-            repeat(ROUNDS) {
-                for (text in corpus.texts) {
-                    val started = System.nanoTime()
-                    correct(text)
-                    histogram.record(System.nanoTime() - started)
-                }
-            }
-            measured += histogram.count
-            val line = "Latence ${corpus.label} : n=${histogram.count} p50<=${histogram.percentileMicros(0.50)}us " +
-                "p95<=${histogram.percentileMicros(0.95)}us p99<=${histogram.percentileMicros(0.99)}us " +
-                "max=${histogram.maxMicros}us lentes(>=16ms)=${histogram.slowCount}"
-            Log.i(TAG, line)
-            println(line)
-        }
+        for (corpus in corpora) measured += measure("Latence ${corpus.label}", corpus.texts) { correct(it) }
+
+        // Bande de suggestions : débuts de mot (complétions) et mots faux (corrections proposées), après échauffement.
+        val strips = listOf(
+            Corpus("bande, debuts de mot", (validWords + typos).flatMap { word -> (2 until word.length).map { word.take(it) } }),
+            Corpus("bande, fautes de frappe", typos + glued),
+        )
+        repeat(WARMUP_ROUNDS) { strips.forEach { corpus -> corpus.texts.forEach { dictionary.suggestionSlotsFor(it) } } }
+        for (corpus in strips) measured += measure("Latence ${corpus.label}", corpus.texts) { dictionary.suggestionSlotsFor(it) }
         assertTrue("rien n'a été mesuré", measured > 0L)
+    }
+
+    /** Chronomètre [action] sur [texts] ([ROUNDS] fois) et écrit le rapport [label] ; renvoie le nombre de mesures. */
+    private inline fun measure(label: String, texts: List<String>, action: (String) -> Unit): Long {
+        val histogram = LatencyHistogram()
+        repeat(ROUNDS) {
+            for (text in texts) {
+                val started = System.nanoTime()
+                action(text)
+                histogram.record(System.nanoTime() - started)
+            }
+        }
+        val line = "$label : n=${histogram.count} p50<=${histogram.percentileMicros(0.50)}us " +
+            "p95<=${histogram.percentileMicros(0.95)}us p99<=${histogram.percentileMicros(0.99)}us " +
+            "max=${histogram.maxMicros}us lentes(>=16ms)=${histogram.slowCount}"
+        Log.i(TAG, line)
+        println(line)
+        return histogram.count
     }
 
     private companion object {

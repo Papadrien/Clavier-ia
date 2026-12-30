@@ -56,6 +56,12 @@ internal class CandidateContest(
     }
 
     /**
+     * Vrai si un candidat à [distance] avec le score [score] entrerait parmi les deux premiers (moteur TRIE : coupe des branches qui
+     * ne peuvent plus rien changer). Sans effet sur le concours.
+     */
+    fun couldPlace(distance: Int, score: Double): Boolean = beats(distance, score, secondDistance, secondScore)
+
+    /**
      * Écart de score entre le meilleur candidat et le suivant, s'ils sont à la même distance d'édition (0 = égalité
      * stricte). [Double.POSITIVE_INFINITY] si le suivant est plus loin ou s'il n'y en a pas : aucun rival.
      */

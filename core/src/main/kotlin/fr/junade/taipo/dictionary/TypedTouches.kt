@@ -20,6 +20,9 @@ class TypedTouches(val word: String, offsets: List<Offset?>, val rowHeight: Floa
 
     private val offsets: List<Offset?> = offsets.toList()
 
+    /** Tous les écarts retenus, dans l'ordre des lettres (journal de frappe, debug). */
+    val allOffsets: List<Offset?> get() = offsets
+
     /** Écarts alignés sur [lower] (le mot tapé en minuscules), ou null s'ils ne correspondent pas à ce mot ou sont tous inconnus. */
     internal fun offsetsFor(lower: String): List<Offset?>? {
         if (rowHeight <= 0f || offsets.size != lower.length || offsets.all { it == null }) return null

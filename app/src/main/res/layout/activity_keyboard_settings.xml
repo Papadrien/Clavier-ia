@@ -403,6 +403,22 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/keyboard_settings_touch_position_description" />
+
+                <!-- Étape 4 du plan du 18/12/2026 : revenir à l'ancien moteur de recherche (KeyboardPreferences.isTrieSearchEnabled). -->
+                <View style="@style/TaipoSettingsCardDivider" />
+
+                <Switch
+                    android:id="@+id/switch_trie_search"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textStyle="bold"
+                    android:text="@string/keyboard_settings_trie_search_switch" />
+
+                <TextView
+                    style="@style/TaipoText.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/keyboard_settings_trie_search_description" />
             </LinearLayout>
 
             <View style="@style/TaipoSettingsCardDivider" />

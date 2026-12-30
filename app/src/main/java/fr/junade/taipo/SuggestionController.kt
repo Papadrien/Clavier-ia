@@ -3,11 +3,13 @@ package fr.junade.taipo
 import android.content.Context
 import android.os.SystemClock
 import android.view.inputmethod.InputConnection
+import fr.junade.taipo.diagnostic.TypingJournal
 import fr.junade.taipo.dictionary.AutocorrectStats
 import fr.junade.taipo.dictionary.Autocorrection
 import fr.junade.taipo.dictionary.ContextualCorrection
 import fr.junade.taipo.dictionary.CorrectionHabitsProvider
 import fr.junade.taipo.dictionary.CorrectionHistory
+import fr.junade.taipo.dictionary.DecisionTrace
 import fr.junade.taipo.dictionary.Dictionary
 import fr.junade.taipo.dictionary.DictionaryFiles
 import fr.junade.taipo.dictionary.DictionaryLoader
@@ -20,6 +22,7 @@ import fr.junade.taipo.dictionary.download.BigramDownloadWorker
 import fr.junade.taipo.dictionary.download.DictionaryDownloadScheduler
 import fr.junade.taipo.dictionary.download.DictionaryDownloadState
 import fr.junade.taipo.dictionary.download.DictionaryDownloadTracker
+import fr.junade.taipo.journal.DecisionOrigin
 import fr.junade.taipo.suggestion.EmailText
 import fr.junade.taipo.suggestion.EmojiSuggesterLoader
 import fr.junade.taipo.suggestion.NextWordModel
@@ -219,6 +222,7 @@ class SuggestionController(
     /** L'utilisateur vient d'annuler une autocorrection. */
     fun habitAutocorrectionUndone(original: String, corrected: String) {
         autocorrectStats?.recordUndone() // phase 6 (debug)
+        TypingJournal.undone(original, corrected) // journal de frappe (debug, éteint par défaut)
         if (!habitsAllowed) return
         if (habitSignals.autocorrectionUndone(original, corrected)) onHabitsChanged()
     }
@@ -784,6 +788,9 @@ class SuggestionController(
         // Jamais d'attente du chargement sur le thread principal : tant que le dictionnaire n'est pas prêt, pas d'autocorrection.
         val dictionary = DictionaryLoader.peek(host.language()) ?: return null
         val personalWords = host.personalWords()
+        val touches = if (touchPositionsEnabled) touchTrail.touchesFor(word) else null
+        // Journal de frappe (debug, éteint par défaut) : la décision est notée, jamais dans le prompt.
+        val journalTrace = if (TypingJournal.active && !host.promptActive()) DecisionTrace() else null
         val corrected = traced(Sections.AUTOCORRECTION) {
             Autocorrection.correctedText(
                 textBeforeCursor = textBeforeCursor,
@@ -797,10 +804,20 @@ class SuggestionController(
                 habitsFor = { habitContextFor(it) },
                 stats = autocorrectStats,
                 language = host.language(),
-                touches = if (touchPositionsEnabled) touchTrail.touchesFor(word) else null,
+                touches = touches,
+                trace = journalTrace,
             )
         }
         logAutocorrectStats(force = false)
+        val edit = editBetween(textBeforeCursor, corrected)
+        if (journalTrace != null) {
+            journalWord(textBeforeCursor, word, if (edit != null) corrected else textBeforeCursor, edit, journalTrace, touches)
+        }
+        return edit
+    }
+
+    /** Changement de [textBeforeCursor] en [corrected] ; null s'il n'y en a pas, ou s'il mène à un mot bloqué par l'utilisateur. */
+    private fun editBetween(textBeforeCursor: String, corrected: String): AutocorrectionEdit? {
         if (corrected == textBeforeCursor) return null
         var common = 0
         val limit = minOf(corrected.length, textBeforeCursor.length)
@@ -811,6 +828,49 @@ class SuggestionController(
         val blocked = fr.junade.taipo.dictionary.BlockedWords.keys(appContext)
         if (fr.junade.taipo.dictionary.BlockedWordFilter.blocksCorrection(removed, inserted, blocked)) return null
         return AutocorrectionEdit(deleteCount = removed.length, insert = inserted)
+    }
+
+    /**
+     * Journal de frappe (debug) : note le mot [word] qui finit [textBeforeCursor], devenu [output], avec l'origine de la décision.
+     * Ce qui a fait pencher la décision (habitudes, mot précédent, appuis) est recalculé sur le fil du journal, jamais ici.
+     */
+    private fun journalWord(
+        textBeforeCursor: String,
+        word: String,
+        output: String,
+        edit: AutocorrectionEdit?,
+        trace: DecisionTrace,
+        touches: TypedTouches?,
+    ) {
+        val dictionary = DictionaryLoader.peek(host.language()) ?: return
+        val before = textBeforeCursor.dropLast(word.length)
+        val personalWords = host.personalWords()
+        val habits = habitContextFor(textBeforeCursor)
+        val previous = NgramModel.previousWordOf(before)
+        TypingJournal.typed(
+            language = host.language().tag,
+            before = before,
+            typed = word,
+            result = WordText.trailingWord(output),
+            strip = currentWordSuggestions.mapNotNull { it?.text },
+            touches = touches,
+            removed = edit?.let { textBeforeCursor.takeLast(it.deleteCount) },
+            inserted = edit?.insert,
+        ) {
+            DecisionOrigin.of(trace, DecisionOrigin.Influence.measure(dictionary, word, personalWords, habits, previous, touches))
+        }
+    }
+
+    /**
+     * Journal de frappe (debug) : [picked] vient d'être touché dans la bande à la place de [typed], dont [typedBefore] est la partie
+     * avant le curseur, à la fin de [textBeforeCursor].
+     */
+    fun journalPicked(textBeforeCursor: String, typedBefore: String, typed: String, picked: WordSuggestion) {
+        if (!TypingJournal.active || host.promptActive()) return
+        val touches = if (touchPositionsEnabled) touchTrail.touchesFor(typed) else null
+        val before = textBeforeCursor.dropLast(typedBefore.length)
+        val strip = currentWordSuggestions.mapNotNull { it?.text }
+        TypingJournal.picked(host.language().tag, before, typed, picked.text, picked.kind.name, strip, touches)
     }
 
     private companion object {

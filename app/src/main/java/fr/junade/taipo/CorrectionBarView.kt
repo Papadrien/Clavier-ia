@@ -111,6 +111,9 @@ class CorrectionBarView(context: Context) : FrameLayout(context) {
             render()
         }
 
+    /** Journal de frappe (build debug) : bouton « bug » de chaque rangée, voir [JournalBarButton]. */
+    internal val journalButtons: List<JournalBarButton> get() = listOf(normalButtons.journal, menuButtons.journal)
+
     /** Le panneau IA est ouvert : le bouton IA est violet, et un nouvel appui le referme. */
     private var aiPanelOpen = false
     private var cancelListener: (() -> Unit)? = null
@@ -183,6 +186,7 @@ class CorrectionBarView(context: Context) : FrameLayout(context) {
 
         // Rangée normale : Paramètres, Smart Clipboard, puce de collage, Annuler (puis Vocal, posé par-dessus).
         normalRow.addView(normalButtons.settingsButton, roundParams())
+        normalRow.addView(normalButtons.journal.button, roundParams())
         normalRow.addView(normalButtons.clipboardButton, roundParams())
         pasteChip.visibility = View.GONE
         normalRow.addView(pasteChip, SpaceBetweenRow.LayoutParams(LayoutParams.WRAP_CONTENT, barHeight, RowRole.SHRINK))
@@ -618,14 +622,7 @@ class CorrectionBarView(context: Context) : FrameLayout(context) {
         setRevealed(zoneView, content.words || content.inline, order = 0, full = reveal, row = typingRow)
         val spring = reveal && content.menuUtilityButtons
         setRevealed(menuButtons.settingsButton, content.menuUtilityButtons, order = 0, full = reveal, row = typingRow, spring = spring)
-        setRevealed(
-            menuButtons.clipboardButton,
-            content.menuUtilityButtons,
-            order = 1,
-            full = reveal,
-            row = typingRow,
-            spring = spring,
-        )
+        setRevealed(menuButtons.clipboardButton, content.menuUtilityButtons, order = 1, full = reveal, row = typingRow, spring = spring)
         setRevealed(
             menuButtons.undoButton,
             content.menuUtilityButtons,

@@ -10,3 +10,7 @@ captures/
 *.keystore
 !debug.keystore
 .kotlin/
+
+# Journal de frappe (build debug) : jamais dans le dépôt (docs/plan-journal-de-frappe.md).
+typing-journal/
+*.jsonl

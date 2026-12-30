@@ -16,6 +16,7 @@ import fr.junade.taipo.analytics.Analytics
 import fr.junade.taipo.clipboard.ClipboardProvider
 import fr.junade.taipo.clipboard.ScreenshotFinder
 import fr.junade.taipo.dictionary.CorrectionHabitsProvider
+import fr.junade.taipo.dictionary.DictionaryLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -167,6 +168,15 @@ class KeyboardSettingsActivity : Activity() {
         findViewById<CompoundButton>(R.id.switch_touch_position).apply {
             isChecked = preferences.isTouchPositionEnabled
             setOnCheckedChangeListener { _, checked -> preferences.isTouchPositionEnabled = checked }
+        }
+        // Moteur de recherche des corrections (étape 4) : retour à l'ancien, builds debug seulement. Les dictionnaires déjà chargés
+        // sont oubliés : ils se reconstruisent avec le moteur choisi à l'ouverture du prochain champ.
+        findViewById<CompoundButton>(R.id.switch_trie_search).apply {
+            isChecked = preferences.isTrieSearchEnabled
+            setOnCheckedChangeListener { _, checked ->
+                preferences.isTrieSearchEnabled = checked
+                DictionaryLoader.evictAll()
+            }
         }
         findViewById<CompoundButton>(R.id.switch_habit_learning).apply {
             isChecked = preferences.isHabitLearningEnabled

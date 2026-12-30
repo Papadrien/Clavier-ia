@@ -129,3 +129,10 @@ Mi hermano ha vuelto.
 No sé nada de él.
 El vino tinto es mi favorito.
 Compramos el vino para la cena.
+# Escribir caminando (18/12/2026): palabras correctas con n, b, v o c, junto a la barra espaciadora, que ninguna separación debe cortar.
+Buenas noches a todos.
+Vivimos cerca del banco.
+Nunca vamos a cambiar.
+Bebemos vino blanco en verano.
+Encontramos una cabina vacía.
+Ven conmigo, buscamos un banco.

@@ -1,0 +1,22 @@
+# Escribir caminando (paso 1 del plan del 18/12/2026, docs/autocorrection-bench.md): categoría<TAB>tecleado<TAB>esperado.
+# Mismas reglas que context-cases.tsv. Categorías: acento (acento olvidado + errata), espacio (letra vecina de la barra espaciadora
+# en lugar del espacio, o espacio olvidado), dos (dos errores de dedo en una palabra corta).
+acento	tanbien	también
+acento	dwspues	después
+acento	awui	aquí
+acento	mabana	mañana
+acento	rapifo	rápido
+acento	facol	fácil
+espacio	nosvvemos	nos vemos
+espacio	hastanluego	hasta luego
+espacio	muchasbgracias	muchas gracias
+espacio	estoynbien	estoy bien
+espacio	vamosba comer	vamos a comer
+espacio	estanbien	está bien
+espacio	queremosvir	queremos ir
+dos	grscuas	gracias
+dos	ahprs	ahora
+dos	cuabdi	cuando
+dos	tidi	todo
+dos	pwri	pero
+dos	sirmpte	siempre

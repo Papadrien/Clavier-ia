@@ -19,6 +19,9 @@ internal class UtilityButtons(private val context: Context, private val style: B
     val clipboardButton = ImageButton(context)
     val undoButton = ImageButton(context)
 
+    /** Journal de frappe (build debug) : dans la rangée de saisie, il reste affiché menu fermé, juste après le robot. */
+    val journal = JournalBarButton(context, style)
+
     /** Roue crantée qui tourne en ressort quand on touche le bouton, le temps que l'application s'ouvre. */
     private val settingsIcon = SpinIconDrawable(context, R.drawable.ic_settings, context.dimen(R.dimen.taipo_icon_size).toInt())
 
@@ -35,7 +38,7 @@ internal class UtilityButtons(private val context: Context, private val style: B
     private var clipboardListener: (() -> Unit)? = null
     private var undoListener: (() -> Unit)? = null
 
-    val views: List<View> get() = listOf(settingsButton, clipboardButton, undoButton)
+    val views: List<View> get() = listOf(journal.button, settingsButton, clipboardButton, undoButton)
 
     init {
         style.styleRoundIconButton(settingsButton, R.drawable.ic_settings)
@@ -140,5 +143,28 @@ internal class PasteChipView(context: Context, style: BarStyle) : LinearLayout(c
         } else {
             context.getString(R.string.clipboard_paste_description, preview)
         }
+    }
+}
+
+/**
+ * Journal de frappe (build debug, voir `TypingJournal`) : bouton « bug » qui ouvre la fenêtre de commentaire, à côté de Paramètres
+ * dans la rangée normale et à côté du robot dans la rangée de saisie. Caché tant que le journal est éteint ([visible]).
+ */
+internal class JournalBarButton(context: Context, style: BarStyle) {
+
+    val button = ImageButton(context)
+    var listener: (() -> Unit)? = null
+
+    var visible: Boolean = false
+        set(value) {
+            field = value
+            button.visibility = if (value) View.VISIBLE else View.GONE
+        }
+
+    init {
+        style.styleRoundIconButton(button, R.drawable.ic_bug)
+        button.contentDescription = context.getString(R.string.journal_button_description)
+        button.visibility = View.GONE
+        button.setOnClickListener { listener?.invoke() }
     }
 }
